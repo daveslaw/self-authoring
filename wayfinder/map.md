@@ -17,6 +17,7 @@ A build-ready spec for a personal, local-first web app that reimagines the four 
 - **Reference material** (gitignored, private): `reference/flows.md` is the scraped screen-by-screen outline of all four exercises; `reference/*.json` holds per-screen headings, prompts and field types; `reference/screens/` holds screenshots. Scraper tools live in `tools/` and read credentials from `.env`.
 - **Skills:** grilling tickets call `grilling` + `domain-modeling`; prototype tickets call `prototype`; consider `frontend-design` for visual work.
 - **Working style:** ask the user one question at a time.
+- **Vocabulary:** use the terms in `GLOSSARY.md` (Exercise, Stage, Step, Item, Loop, Response…) in every ticket.
 - **Planning only:** tickets produce decisions; throwaway prototypes are allowed for look-and-feel questions. The build is a separate effort after the map.
 
 ## Tracker convention (local markdown)
@@ -27,13 +28,16 @@ Tickets are files in `wayfinder/tickets/`. Frontmatter: `type` (wayfinder:resear
 
 <!-- one line per closed ticket: [title](tickets/file.md): gist -->
 
+- [Exercise engine model](tickets/01-exercise-engine-model.md): one data-driven engine of Exercise → Stage → Step (Write, List, Pick, Order, Guide) with Items, Catalogs and per-Item Loops; soft progression; removed Items set Responses aside, never delete them. Terms in GLOSSARY.md.
+- [Content handling](tickets/02-content-handling.md): prompts keep their substance but are restructured (headline question, hints, suggested time); Guide steps condensed with the full material as optional Background; no character cap; Catalog phrases verbatim plus your own entries; exercise text lives in a gitignored `content/` folder.
+- [Writing experience](tickets/03-writing-experience.md): a quiet single-column page where the prompt fades while you type, small autosave/word-count text, suggested time as a label (no countdown), step map as a closed-by-default side panel, Background in a drawer; Next never blocked. Prototype on branch `prototype/writing-experience`.
 - [Local-first storage options](tickets/08-local-storage-options.md): browser-only storage can be wiped by clearing browsing data; writing plain files to a folder (File System Access in Chrome/Edge, or a tiny local server) keeps writing readable and backed up by default.
 
 ## Not yet specified
 
 - **AI reflection**: whether and how an AI (e.g. Claude) could reflect on or respond to your writing. Revisit once the engine, writing experience and storage are settled.
-- **Exercise-specific screens**: Past Authoring's epoch/timeline view and Future Authoring's goal plan may want bespoke screens beyond the shared engine. Sharpens after the engine model.
-- **Teaching content presentation**: how the personality background in Present: Faults is shown (if kept). Depends on content handling.
+- **Exercise-specific screens**: the engine covers every step, but Past Authoring's epochs may want a timeline view and Future Authoring's goals a plan view, as presentations of List/Loop data. Sharpens once Progress model and Review and reread settle how Items are shown.
+- **Background presentation**: how optional Background (e.g. Faults' personality material) is organised and offered across a Stage. Writing experience settled that it opens in a drawer from a quiet link on any Step; what remains is where it's listed and how it's found again.
 - **Build plan handoff**: how the finished spec is sliced for build sessions (milestones, first vertical slice).
 
 ## Out of scope
