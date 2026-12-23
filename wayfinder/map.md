@@ -35,6 +35,7 @@ Tickets are files in `wayfinder/tickets/`. Frontmatter: `type` (wayfinder:resear
 - [Review and reread](tickets/05-review-and-reread.md): a per-Exercise summary page, a per-Item page showing all its Responses together, edit in place anywhere, search and Markdown export instead of the site's email, and a Revisit card; mid-exercise and finished use the same views. Prototype on branch `prototype/review-and-reread`.
 - [Home and next step](tickets/06-home-and-next-step.md): one "next thing" card (resume or begin) above the four Exercises as an ordered path with Begin / Continue / Read your writing; order is a suggestion (Faults, Future, Virtues, Past, or Past first); Revisit strip once something is written; vouchers and account tables dropped. Prototype on branch `prototype/home-and-next-step`.
 - [Local-first storage options](tickets/08-local-storage-options.md): browser-only storage can be wiped by clearing browsing data; writing plain files to a folder (File System Access in Chrome/Edge, or a tiny local server) keeps writing readable and backed up by default.
+- [Visual direction](tickets/07-visual-direction.md): Daylight notebook look (sage paper, white lined writing card, one green accent, rounded sans) with a right-hand margin column for place, suggested time and time left; accent "next thing" banner. Prototype on branch `prototype/visual-direction`.
 
 ## Not yet specified
 
