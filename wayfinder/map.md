@@ -36,10 +36,11 @@ Tickets are files in `wayfinder/tickets/`. Frontmatter: `type` (wayfinder:resear
 - [Home and next step](tickets/06-home-and-next-step.md): one "next thing" card (resume or begin) above the four Exercises as an ordered path with Begin / Continue / Read your writing; order is a suggestion (Faults, Future, Virtues, Past, or Past first); Revisit strip once something is written; vouchers and account tables dropped. Prototype on branch `prototype/home-and-next-step`.
 - [Local-first storage options](tickets/08-local-storage-options.md): browser-only storage can be wiped by clearing browsing data; writing plain files to a folder (File System Access in Chrome/Edge, or a tiny local server) keeps writing readable and backed up by default.
 - [Visual direction](tickets/07-visual-direction.md): Daylight notebook look (sage paper, white lined writing card, one green accent, rounded sans) with a right-hand margin column for place, suggested time and time left; accent "next thing" banner. Prototype on branch `prototype/visual-direction`.
+- [Tech stack and storage](tickets/09-tech-stack-and-storage.md): a tiny local Node server (Brave blocks File System Access) writes one JSON file per Exercise to a folder, with Markdown export on demand; React + Vite + TypeScript; safe saves plus daily snapshots (last 7); a double-click `.bat` start, localhost only.
 
 ## Not yet specified
 
-- **Version history of edits**: whether earlier versions of a Response are kept when you edit it, and how you'd get them back. Decided out of v1 in Review and reread; revisit with storage (Tech stack and storage).
+- **Version history of edits**: whether earlier versions of a Response are kept when you edit it, and how you'd get them back. Decided out of v1 in Review and reread; revisit now that storage is settled (Tech stack and storage).
 - **AI reflection**: whether and how an AI (e.g. Claude) could reflect on or respond to your writing. Revisit once the engine, writing experience and storage are settled.
 - **Exercise-specific screens**: the engine covers every step, but Past Authoring's epochs may want a timeline view and Future Authoring's goals a plan view, as presentations of List/Loop data. Sharpens once Progress model and Review and reread settle how Items are shown.
 - **Background presentation**: how optional Background (e.g. Faults' personality material) is organised and offered across a Stage. Writing experience settled that it opens in a drawer from a quiet link on any Step; what remains is where it's listed and how it's found again.
