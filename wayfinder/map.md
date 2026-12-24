@@ -42,10 +42,6 @@ Tickets are files in `wayfinder/tickets/`. Frontmatter: `type` (wayfinder:resear
 ## Not yet specified
 
 - **Version history of edits**: whether earlier versions of a Response are kept when you edit it, and how you'd get them back. Decided out of v1 in Review and reread; revisit now that storage is settled (Tech stack and storage).
-- **AI reflection**: whether and how an AI (e.g. Claude) could reflect on or respond to your writing. Revisit once the engine, writing experience and storage are settled.
-- **Exercise-specific screens**: the engine covers every step, but Past Authoring's epochs may want a timeline view and Future Authoring's goals a plan view, as presentations of List/Loop data. Sharpens once Progress model and Review and reread settle how Items are shown.
-- **Background presentation**: how optional Background (e.g. Faults' personality material) is organised and offered across a Stage. Writing experience settled that it opens in a drawer from a quiet link on any Step; what remains is where it's listed and how it's found again.
-- **Build plan handoff**: how the finished spec is sliced for build sessions (milestones, first vertical slice).
 
 ## Out of scope
 
