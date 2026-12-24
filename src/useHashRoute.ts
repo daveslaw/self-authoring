@@ -1,0 +1,29 @@
+import { useEffect, useState } from 'react'
+
+/** The place in the app, kept in the URL hash so reload and the browser's Back button work: #/<exercise>/<step>. */
+export interface Route {
+  exerciseId: string | null
+  stepId: string | null
+}
+
+const parse = (): Route => {
+  const [exerciseId, stepId] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent)
+  return { exerciseId: exerciseId || null, stepId: stepId || null }
+}
+
+export function useHashRoute(): [Route, (r: Route, replace?: boolean) => void] {
+  const [route, setRoute] = useState(parse)
+  useEffect(() => {
+    const on = () => setRoute(parse())
+    addEventListener('hashchange', on)
+    return () => removeEventListener('hashchange', on)
+  }, [])
+  const go = (r: Route, replace = false) => {
+    const hash = r.exerciseId ? `#/${encodeURIComponent(r.exerciseId)}${r.stepId ? `/${encodeURIComponent(r.stepId)}` : ''}` : '#/'
+    if (replace) {
+      history.replaceState(null, '', hash)
+      setRoute(parse())
+    } else location.hash = hash
+  }
+  return [route, go]
+}

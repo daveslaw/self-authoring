@@ -2,3 +2,6 @@
 reference/
 node_modules/
 content/
+data/
+config.json
+dist/
