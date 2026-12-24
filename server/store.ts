@@ -1,10 +1,12 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
+import { activeItems, emptyData, findStep, normalizeData } from '../shared/definition.ts'
 import type {
   ExerciseData,
   ExerciseDefinition,
   ExercisePayload,
   ExerciseSummary,
+  Item,
   ResponseRecord,
 } from '../shared/types.ts'
 
@@ -12,6 +14,7 @@ export class NotFoundError extends Error {}
 export class InvalidError extends Error {}
 
 const ID = /^[a-z0-9][a-z0-9-]*$/
+const ITEM_ID = /^[a-z0-9-]{8,40}$/
 
 export interface StoreOptions {
   dataDir: string
@@ -68,26 +71,98 @@ export class Store {
     return { definition, data: await this.readData(id) }
   }
 
-  /** Saves one Response. Saves for the same Exercise run one at a time, in order. */
-  saveResponse(id: string, stepId: string, text: string): Promise<ResponseRecord> {
-    const prev = this.queues.get(id) ?? Promise.resolve()
-    const run = prev.catch(() => undefined).then(() => this.doSave(id, stepId, text))
-    this.queues.set(id, run)
-    return run
+  /** Saves one Response. Inside a Loop the key is "stepId@itemId". */
+  saveResponse(id: string, key: string, text: string): Promise<ResponseRecord> {
+    return this.mutate(id, (def, data, now) => {
+      if (typeof text !== 'string') throw new InvalidError('text must be a string')
+      const [stepId, itemId, ...extra] = key.split('@')
+      const found = findStep(def, stepId)
+      if (extra.length || !found || found.step.kind !== 'write') throw new InvalidError(`No Write step "${key}" in ${id}`)
+      if (found.loop) {
+        const order = findStep(def, found.loop.over)?.step
+        const listId = order?.kind === 'order' ? order.of : ''
+        const known = (data.items[listId] ?? []).some((i) => i.id === itemId)
+        if (!itemId || !known) throw new InvalidError(`No Item "${itemId}" for step "${stepId}"`)
+      } else if (itemId !== undefined) {
+        throw new InvalidError(`Step "${stepId}" is not in a Loop`)
+      }
+      const record: ResponseRecord = { text, updatedAt: now }
+      data.responses[key] = record
+      return record
+    })
   }
 
-  private async doSave(id: string, stepId: string, text: string): Promise<ResponseRecord> {
-    const definition = await this.loadDefinition(id)
-    const known = definition.stages.some((s) => s.steps.some((st) => st.id === stepId))
-    if (!known) throw new InvalidError(`No step "${stepId}" in ${id}`)
-    if (typeof text !== 'string') throw new InvalidError('text must be a string')
+  /**
+   * Replaces the Items of a List step. An Item left out is deleted for good together with its
+   * Responses; setting an Item aside means sending it with setAside: true.
+   */
+  saveItems(id: string, stepId: string, items: Item[]): Promise<ExerciseData> {
+    return this.mutate(id, (def, data) => {
+      const step = findStep(def, stepId)?.step
+      if (step?.kind !== 'list') throw new InvalidError(`"${stepId}" is not a List step`)
+      if (!Array.isArray(items)) throw new InvalidError('items must be a list')
+      const seen = new Set<string>()
+      const clean: Item[] = items.map((raw) => {
+        if (!raw || typeof raw.id !== 'string' || !ITEM_ID.test(raw.id)) throw new InvalidError('Bad item id')
+        if (seen.has(raw.id)) throw new InvalidError('Duplicate item id')
+        seen.add(raw.id)
+        if (typeof raw.title !== 'string' || raw.title.length > 500) throw new InvalidError('Bad item title')
+        if (raw.text !== undefined && (typeof raw.text !== 'string' || raw.text.length > 20000)) throw new InvalidError('Bad item text')
+        const item: Item = { id: raw.id, title: raw.title }
+        if (raw.text) item.text = raw.text
+        if (raw.setAside) item.setAside = true
+        return item
+      })
+      if (clean.filter((i) => !i.setAside).length > step.max) {
+        throw new InvalidError(`At most ${step.max} ${step.itemName.plural}`)
+      }
+      const removed = (data.items[stepId] ?? []).filter((i) => !seen.has(i.id)).map((i) => i.id)
+      data.items[stepId] = clean
+      for (const gone of removed) {
+        for (const key of Object.keys(data.responses)) if (key.endsWith(`@${gone}`)) delete data.responses[key]
+        for (const [k, ids] of Object.entries(data.order)) data.order[k] = ids.filter((x) => x !== gone)
+      }
+      return data
+    })
+  }
 
-    await this.snapshotOncePerDay()
-    const data = await this.readData(id)
-    const record: ResponseRecord = { text, updatedAt: this.now().toISOString() }
-    data.responses[stepId] = record
-    await this.writeFileSafely(this.dataFile(id), JSON.stringify(data, null, 2))
-    return record
+  /** Saves the order of an Order step's Items. */
+  saveOrder(id: string, stepId: string, order: string[]): Promise<ExerciseData> {
+    return this.mutate(id, (def, data) => {
+      const step = findStep(def, stepId)?.step
+      if (step?.kind !== 'order') throw new InvalidError(`"${stepId}" is not an Order step`)
+      if (!Array.isArray(order) || order.some((x) => typeof x !== 'string') || new Set(order).size !== order.length) {
+        throw new InvalidError('order must be a list of distinct item ids')
+      }
+      const allowed = new Set(activeItems(data, step.of).map((i) => i.id))
+      if (order.some((x) => !allowed.has(x))) throw new InvalidError('order names an unknown item')
+      data.order[stepId] = order
+      return data
+    })
+  }
+
+  /** Records that you have moved past a Guide step. */
+  markSeen(id: string, stepId: string): Promise<ExerciseData> {
+    return this.mutate(id, (def, data) => {
+      if (findStep(def, stepId)?.step.kind !== 'guide') throw new InvalidError(`"${stepId}" is not a Guide step`)
+      data.seen[stepId] = true
+      return data
+    })
+  }
+
+  /** Load, change and save one Exercise's file. Changes to the same Exercise run one at a time, in order. */
+  private mutate<T>(id: string, change: (def: ExerciseDefinition, data: ExerciseData, now: string) => T): Promise<T> {
+    const prev = this.queues.get(id) ?? Promise.resolve()
+    const run = prev.catch(() => undefined).then(async () => {
+      const def = await this.loadDefinition(id)
+      const data = await this.readData(id)
+      const result = change(def, data, this.now().toISOString())
+      await this.snapshotOncePerDay()
+      await this.writeFileSafely(this.dataFile(id), JSON.stringify(data, null, 2))
+      return result
+    })
+    this.queues.set(id, run)
+    return run
   }
 
   private dataFile(id: string) {
@@ -96,11 +171,9 @@ export class Store {
 
   private async readData(id: string): Promise<ExerciseData> {
     try {
-      return JSON.parse(await fs.readFile(this.dataFile(id), 'utf8')) as ExerciseData
+      return normalizeData(JSON.parse(await fs.readFile(this.dataFile(id), 'utf8')), id)
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
-        return { version: 1, exerciseId: id, responses: {} }
-      }
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return emptyData(id)
       throw e
     }
   }

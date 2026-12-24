@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
-import type { ExercisePayload, ExerciseSummary, ResponseRecord } from '../shared/types.ts'
-import { listExercises, loadExercise } from './api.ts'
-import { flattenSteps, resumeStepId } from './engine.ts'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { activeItems, orderedItems } from '../shared/definition.ts'
+import type { ExerciseData, ExercisePayload, ExerciseSummary, ResponseRecord } from '../shared/types.ts'
+import { listExercises, loadExercise, markSeen } from './api.ts'
+import { flattenSteps, isDone, resumeKey } from './engine.ts'
 import { useHashRoute } from './useHashRoute.ts'
+import { GuideStep } from './GuideStep.tsx'
+import { ListStep } from './ListStep.tsx'
+import { OrderStep } from './OrderStep.tsx'
 import { WriteStep } from './WriteStep.tsx'
 
 export function App() {
@@ -64,73 +68,134 @@ function Message({ title, children }: { title: string; children: React.ReactNode
 
 interface ExerciseProps {
   id: string
+  /** The route's stop key: a step id, "stepId@itemId" inside a Loop, or "end". */
   stepId: string | null
   go: ReturnType<typeof useHashRoute>[1]
 }
 
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
 function ExerciseScreen({ id, stepId, go }: ExerciseProps) {
   const [payload, setPayload] = useState<ExercisePayload | null>(null)
   const [failed, setFailed] = useState(false)
+  const beforeNext = useRef<(() => Promise<void>) | null>(null)
+  const registerBeforeNext = useCallback((fn: (() => Promise<void>) | null) => {
+    beforeNext.current = fn
+  }, [])
 
   useEffect(() => {
     loadExercise(id).then(setPayload, () => setFailed(true))
   }, [id])
 
-  const onSaved = useCallback((step: string, record: ResponseRecord) => {
-    setPayload((p) => p && { ...p, data: { ...p.data, responses: { ...p.data.responses, [step]: record } } })
+  const onSaved = useCallback((key: string, record: ResponseRecord) => {
+    setPayload((p) => p && { ...p, data: { ...p.data, responses: { ...p.data.responses, [key]: record } } })
+  }, [])
+  /** Items, order and seen come back from the server; Responses here are never older than its copy. */
+  const onData = useCallback((data: ExerciseData) => {
+    setPayload((p) => p && { ...p, data: { ...data, responses: { ...data.responses, ...p.data.responses } } })
   }, [])
 
+  const flat = payload ? flattenSteps(payload.definition, payload.data) : []
   // Opening the Exercise lands on the first Step not Done.
-  const flat = payload ? flattenSteps(payload.definition) : []
-  const resumeId = payload ? (resumeStepId(payload.definition, payload.data) ?? flat[flat.length - 1]?.step.id) : null
+  const resume = payload ? (resumeKey(payload.definition, payload.data) ?? flat[flat.length - 1]?.key) : null
   useEffect(() => {
-    if (payload && !stepId && resumeId) go({ exerciseId: id, stepId: resumeId }, true)
-  }, [payload, stepId, resumeId])
+    if (payload && !stepId && resume) go({ exerciseId: id, stepId: resume }, true)
+  }, [payload, stepId, resume])
 
   if (failed) return <Message title="Couldn’t open this Exercise">Check that the server is running, then reload.</Message>
   if (!payload) return null
 
   const { definition, data } = payload
+  const hash = (key: string) => `#/${encodeURIComponent(id)}/${encodeURIComponent(key)}`
+
   if (stepId === 'end') {
-    const last = flat[flat.length - 1]
+    const left = flat.find((f) => !isDone(f, data))
     return (
       <main className="page narrow">
-        <h1 className="question">That’s the end of this part for now</h1>
-        <p className="hints">Everything you wrote is saved. More of {definition.title} is on its way.</p>
-        <p>
-          <a className="btn" href={`#/${id}/${last.step.id}`}>
-            Back to the last step
-          </a>
-        </p>
+        {left ? (
+          <>
+            <h1 className="question">You’ve reached the end</h1>
+            <p className="hints">Some steps aren’t finished yet. Everything you wrote is saved.</p>
+            <p>
+              <a className="btn primary" href={hash(left.key)}>
+                Go to the first unfinished step
+              </a>
+            </p>
+          </>
+        ) : (
+          <>
+            <h1 className="question">You’ve finished {definition.title}</h1>
+            <p className="hints">Everything you wrote is saved.</p>
+            <p>
+              <a className="btn" href={hash(flat[flat.length - 1].key)}>
+                Back to the last step
+              </a>
+            </p>
+          </>
+        )}
       </main>
     )
   }
 
-  const at = flat.find((f) => f.step.id === stepId)
+  const at = flat.find((f) => f.key === stepId)
   if (!at) return null
   const prev = flat[at.index - 1]
   const next = flat[at.index + 1]
-  const stageSteps = at.stage.steps.length
+  const { step } = at
+  // Only blocked where a Step needs Items that don't exist yet.
+  const blocked = step.kind === 'order' && activeItems(data, step.of).length === 0
 
+  const goNext = async (e: React.MouseEvent) => {
+    e.preventDefault()
+    if (blocked) return
+    try {
+      if (step.kind === 'guide' && !data.seen[step.id]) onData(await markSeen(id, step.id))
+      else await beforeNext.current?.()
+    } catch {
+      /* a failed confirm doesn't stop you moving on; the Step shows its own save status */
+    }
+    go({ exerciseId: id, stepId: next ? next.key : 'end' })
+  }
+
+  const suggested = step.kind === 'guide' ? undefined : step.suggestedMinutes
   return (
     <div className="shell">
       <main className="card">
-        <WriteStep
-          key={at.step.id}
-          exerciseId={id}
-          step={at.step}
-          initialText={data.responses[at.step.id]?.text ?? ''}
-          onSaved={onSaved}
-        />
+        {step.kind === 'write' && (
+          <WriteStep
+            key={at.key}
+            exerciseId={id}
+            step={step}
+            responseKey={at.key}
+            initialText={data.responses[at.key]?.text ?? ''}
+            about={at.item && at.loop ? { label: `${cap(at.loop.itemName)} ${at.loop.position + 1} of ${at.loop.count}`, item: at.item } : undefined}
+            onSaved={onSaved}
+          />
+        )}
+        {step.kind === 'list' && (
+          <ListStep key={at.key} exerciseId={id} step={step} savedItems={data.items[step.id] ?? []} onData={onData} />
+        )}
+        {step.kind === 'order' && (
+          <OrderStep
+            key={at.key}
+            exerciseId={id}
+            step={step}
+            items={orderedItems(definition, data, step.id)}
+            hasSavedOrder={data.order[step.id] !== undefined}
+            onData={onData}
+            registerBeforeNext={registerBeforeNext}
+          />
+        )}
+        {step.kind === 'guide' && <GuideStep key={at.key} step={step} />}
         <nav className="nav">
           {prev ? (
-            <a className="btn" href={`#/${id}/${prev.step.id}`}>
+            <a className="btn" href={hash(prev.key)}>
               Back
             </a>
           ) : (
             <span />
           )}
-          <a className="btn primary" href={`#/${id}/${next ? next.step.id : 'end'}`}>
+          <a className={`btn primary ${blocked ? 'disabled' : ''}`} href={hash(next ? next.key : 'end')} aria-disabled={blocked} onClick={goNext}>
             Next
           </a>
         </nav>
@@ -138,13 +203,21 @@ function ExerciseScreen({ id, stepId, go }: ExerciseProps) {
       <aside className="margin" aria-label="Where you are">
         <p className="here">
           <b>
-            {at.stage.title} · {at.indexInStage + 1} of {stageSteps}
+            {at.stage.title} · {at.indexInStage + 1} of {at.stageSize}
           </b>
-          {at.step.title}
+          {step.title}
         </p>
-        {at.step.suggestedMinutes && (
+        {at.loop && at.item && (
           <p>
-            <b>About {at.step.suggestedMinutes} min</b>
+            <b>
+              {cap(at.loop.itemName)} {at.loop.position + 1} of {at.loop.count}
+            </b>
+            {at.item.title}
+          </p>
+        )}
+        {suggested && (
+          <p>
+            <b>About {suggested} min</b>
             suggested for this step
           </p>
         )}

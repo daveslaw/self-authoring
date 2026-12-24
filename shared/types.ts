@@ -10,31 +10,96 @@ export interface ExerciseDefinition {
 export interface StageDefinition {
   id: string
   title: string
-  steps: StepDefinition[]
+  steps: StageEntry[]
 }
 
-/** Slice 1 builds Write steps only; List, Pick, Order and Guide arrive in later slices. */
-export type StepDefinition = WriteStepDefinition
+/** A Stage holds Steps and Loops. A Loop repeats its Steps once per Item (never nested). */
+export type StageEntry = StepDefinition | LoopDefinition
 
-export interface WriteStepDefinition {
+export type StepDefinition =
+  | WriteStepDefinition
+  | ListStepDefinition
+  | OrderStepDefinition
+  | GuideStepDefinition
+
+interface StepBase {
   id: string
-  kind: 'write'
-  /** Short name for the step map and margin column, e.g. "Things to learn about". */
+  /** Short name for the margin column and step map, e.g. "Things to learn about". */
   title: string
+}
+
+export interface WriteStepDefinition extends StepBase {
+  kind: 'write'
   /** The Prompt's headline question. */
   question: string
   /** Follow-up questions shown beneath it. */
   hints?: string[]
   /** Suggested time in minutes: a quiet label, never a countdown. */
   suggestedMinutes?: number
+  /** A short answer (a title) rather than an open page. */
+  singleLine?: boolean
+}
+
+/** You create several Items of your own, between a minimum and a maximum. */
+export interface ListStepDefinition extends StepBase {
+  kind: 'list'
+  question: string
+  hints?: string[]
+  suggestedMinutes?: number
+  /** What the Items are called in the UI, e.g. goal / goals. */
+  itemName: { singular: string; plural: string }
+  min: number
+  max: number
+  /** Each Item may carry a short description. */
+  withText?: boolean
+}
+
+/** You put the Items of a List step in priority order. */
+export interface OrderStepDefinition extends StepBase {
+  kind: 'order'
+  question: string
+  hints?: string[]
+  suggestedMinutes?: number
+  /** Id of the List step whose Items are ordered. */
+  of: string
+}
+
+/** Coaching text; asks for no input. */
+export interface GuideStepDefinition extends StepBase {
+  kind: 'guide'
+  heading: string
+  paragraphs: string[]
+}
+
+export interface LoopDefinition {
+  kind: 'loop'
+  id: string
+  /** Id of the Order step whose Items (in that order) the Loop runs over. */
+  over: string
+  steps: WriteStepDefinition[]
+}
+
+/** Something you create in a List step that later Steps refer back to. */
+export interface Item {
+  id: string
+  title: string
+  text?: string
+  /** Removed from the flow but kept; restored if the Item returns. */
+  setAside?: boolean
 }
 
 /** What is saved for one Exercise: one JSON file per Exercise. */
 export interface ExerciseData {
   version: 1
   exerciseId: string
-  /** Responses keyed by step id (inside a Loop later: "stepId@itemId"). */
+  /** Responses keyed by step id; inside a Loop: "stepId@itemId". */
   responses: Record<string, ResponseRecord>
+  /** Items created in each List step, keyed by the List step's id. */
+  items: Record<string, Item[]>
+  /** Saved Item order for each Order step: Item ids. */
+  order: Record<string, string[]>
+  /** Guide steps you have moved past. */
+  seen: Record<string, true>
 }
 
 export interface ResponseRecord {
