@@ -37,6 +37,7 @@ Tickets are files in `wayfinder/tickets/`. Frontmatter: `type` (wayfinder:resear
 - [Local-first storage options](tickets/08-local-storage-options.md): browser-only storage can be wiped by clearing browsing data; writing plain files to a folder (File System Access in Chrome/Edge, or a tiny local server) keeps writing readable and backed up by default.
 - [Visual direction](tickets/07-visual-direction.md): Daylight notebook look (sage paper, white lined writing card, one green accent, rounded sans) with a right-hand margin column for place, suggested time and time left; accent "next thing" banner. Prototype on branch `prototype/visual-direction`.
 - [Tech stack and storage](tickets/09-tech-stack-and-storage.md): a tiny local Node server (Brave blocks File System Access) writes one JSON file per Exercise to a folder, with Markdown export on demand; React + Vite + TypeScript; safe saves plus daily snapshots (last 7); a double-click `.bat` start, localhost only.
+- [Engagement beyond writing](tickets/10-engagement-beyond-writing.md): optional calendar (`.ics`) reminders you set yourself; "a good place to stop" markers at Stage and Loop Item ends; a quiet closing screen after each Stage or Exercise; no time-boxed sessions, streaks or badges.
 
 ## Not yet specified
 
