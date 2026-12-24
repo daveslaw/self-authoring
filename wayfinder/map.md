@@ -50,3 +50,4 @@ Tickets are files in `wayfinder/tickets/`. Frontmatter: `type` (wayfinder:resear
 - **Phone app and cross-device sync**: v1 is a local-first browser app (decided while charting, Q8).
 - **Import of past writing from selfauthoring.com**: fresh start (decided while charting, Q7).
 - **Changes to the live selfauthoring.com site**: this is a personal redesign (Q5).
+- **AI reflection**: no AI responding to or reflecting on your writing in v1; your writing never leaves your machine. Ruled out while working [AI reflection](tickets/11-ai-reflection.md); a later effort if ever wanted.
