@@ -41,6 +41,22 @@ Tickets are files in `wayfinder/tickets/`. Frontmatter: `type` (wayfinder:resear
 - [Background presentation](tickets/13-background-presentation.md): drawer opens on a contents list and reopens where you left off, plus a Background line in the step map; the link opens at the current topic's page; never proactive and never tracked.
 - [Version history of edits](tickets/15-version-history.md): every Response keeps earlier versions in its Exercise file, saved on leaving a Step if changed and never pruned; an "Earlier versions" link with Restore on the reading pages only.
 - [Exercise-specific screens](tickets/12-exercise-specific-screens.md): only Past Authoring gets its own Summary view (a vertical story spine of epochs and experiences); Future, Faults and Virtues keep the plain list. An Exercise definition names its Summary view. Prototype on branch `prototype/exercise-specific-screens`.
+- [Build plan handoff](tickets/14-build-plan-handoff.md): six build slices, starting with a thin end-to-end Write-step slice on Future Authoring Stage 1; dark mode, phone polish and shortcuts deferred.
+
+## Build plan
+
+Each build session starts from this map, `GLOSSARY.md` and the tickets for its slice. Each slice leaves something usable.
+
+1. **First slice**: `.bat` start, safe-saving local server, engine reading one Exercise definition, the Write step screen, resume. Content: Future Authoring Stage 1 (all Write steps).
+2. **Future Authoring complete**: List, Order and Guide steps, Loops over goals, Set aside.
+3. **Knowing where you are**: trail, step map, time left, skipped Steps, Background drawer.
+4. **Reading your writing**: Summary and Item pages, edit in place, earlier versions, search, Markdown export, Revisit card.
+5. **Home and engagement**: next-thing card, ordered path, `.ics` reminders, stopping points, closing screens.
+6. **The other three Exercises**: Faults and Virtues (Pick with Catalogs), then Past (epochs, nested Loops, story Summary).
+
+**Deferred past slice 6**: dark mode, dedicated phone-friendly polish, keyboard shortcuts.
+
+**Note for the build**: keep the data folder outside the repo (or gitignored); it holds your private writing.
 
 ## Not yet specified
 
