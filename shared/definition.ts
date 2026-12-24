@@ -51,6 +51,7 @@ export const emptyData = (exerciseId: string): ExerciseData => ({
   items: {},
   order: {},
   seen: {},
+  skipped: {},
 })
 
 /** Fill in anything an older file doesn't have. */

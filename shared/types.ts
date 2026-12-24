@@ -11,6 +11,18 @@ export interface StageDefinition {
   id: string
   title: string
   steps: StageEntry[]
+  /** Optional fuller reading for this Stage, always available, never required. */
+  background?: BackgroundDefinition
+}
+
+export interface BackgroundDefinition {
+  pages: BackgroundPage[]
+}
+
+export interface BackgroundPage {
+  id: string
+  title: string
+  paragraphs: string[]
 }
 
 /** A Stage holds Steps and Loops. A Loop repeats its Steps once per Item (never nested). */
@@ -26,6 +38,8 @@ interface StepBase {
   id: string
   /** Short name for the margin column and step map, e.g. "Things to learn about". */
   title: string
+  /** The Background page about this Step's topic: the Background link opens there. */
+  backgroundPage?: string
 }
 
 export interface WriteStepDefinition extends StepBase {
@@ -69,6 +83,7 @@ export interface GuideStepDefinition extends StepBase {
   kind: 'guide'
   heading: string
   paragraphs: string[]
+  suggestedMinutes?: number
 }
 
 export interface LoopDefinition {
@@ -100,6 +115,8 @@ export interface ExerciseData {
   order: Record<string, string[]>
   /** Guide steps you have moved past. */
   seen: Record<string, true>
+  /** Stops you moved past without finishing (keyed like responses). Never blocks anything. */
+  skipped: Record<string, true>
 }
 
 export interface ResponseRecord {

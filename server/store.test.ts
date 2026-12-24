@@ -36,7 +36,7 @@ describe('Store', () => {
 
   it('returns empty data for an Exercise with nothing written yet', async () => {
     const p = await store().loadExercise('demo')
-    expect(p.data).toEqual({ version: 1, exerciseId: 'demo', responses: {}, items: {}, order: {}, seen: {} })
+    expect(p.data).toEqual({ version: 1, exerciseId: 'demo', responses: {}, items: {}, order: {}, seen: {}, skipped: {} })
   })
 
   it('saves a Response and reads it back', async () => {

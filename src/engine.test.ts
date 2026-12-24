@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { emptyData } from '../shared/definition.ts'
 import type { ExerciseData, ExerciseDefinition } from '../shared/types.ts'
-import { countWords, flattenSteps, isDone, resumeKey } from './engine.ts'
+import { countWords, flattenSteps, formatMinutes, isDone, isSkipped, resumeKey, timeLeft, trailStops } from './engine.ts'
 
-const w = (id: string) => ({ id, kind: 'write' as const, title: id, question: id })
+const w = (id: string, suggestedMinutes?: number) => ({ id, kind: 'write' as const, title: id, question: id, suggestedMinutes })
 const def: ExerciseDefinition = {
   id: 'x',
   title: 'X',
@@ -13,13 +13,13 @@ const def: ExerciseDefinition = {
       title: 'One',
       steps: [
         { id: 'intro', kind: 'guide', title: 'Intro', heading: 'h', paragraphs: [] },
-        w('a'),
-        { id: 'goals', kind: 'list', title: 'Goals', question: 'q', itemName: { singular: 'goal', plural: 'goals' }, min: 2, max: 3 },
+        w('a', 2),
+        { id: 'goals', kind: 'list', title: 'Goals', question: 'q', itemName: { singular: 'goal', plural: 'goals' }, min: 2, max: 3, suggestedMinutes: 10 },
         { id: 'rank', kind: 'order', title: 'Rank', question: 'q', of: 'goals' },
-        { id: 'plan', kind: 'loop', over: 'rank', steps: [w('why'), w('how')] },
+        { id: 'plan', kind: 'loop', over: 'rank', steps: [w('why', 3), w('how', 2)] },
       ],
     },
-    { id: 's2', title: 'Two', steps: [w('last')] },
+    { id: 's2', title: 'Two', steps: [w('last', 1)] },
   ],
 }
 const withData = (patch: Partial<ExerciseData>): ExerciseData => ({ ...emptyData('x'), ...patch })
@@ -98,5 +98,54 @@ describe('isDone and resume', () => {
   it('counts words', () => {
     expect(countWords('')).toBe(0)
     expect(countWords('  one  two\nthree ')).toBe(3)
+  })
+
+  it('skips: a stop you moved past; finishing it clears the skip; resume passes over skipped stops', () => {
+    const skipped = withData({ responses: text('a'), seen: { intro: true }, skipped: { goals: true } })
+    const goalsStop = flattenSteps(def, skipped).find((f) => f.key === 'goals')!
+    expect(isSkipped(goalsStop, skipped)).toBe(true)
+    expect(resumeKey(def, skipped)).toBe('rank')
+    const finished = { ...skipped, items: { goals: goals('g1', 'g2') } }
+    expect(isSkipped(flattenSteps(def, finished).find((f) => f.key === 'goals')!, finished)).toBe(false)
+  })
+
+  it('resumes at the first skipped stop when nothing else is left', () => {
+    const data = withData({
+      responses: text('a', 'last', 'why@g1', 'how@g1'),
+      items: { goals: goals('g1', 'g2') }, order: { rank: ['g1', 'g2'] }, seen: { intro: true },
+      skipped: { 'why@g2': true, 'how@g2': true },
+    })
+    expect(resumeKey(def, data)).toBe('why@g2')
+  })
+})
+
+describe('trail and time left', () => {
+  it('shows a Loop as one stop per Item', () => {
+    const data = withData({ items: { goals: goals('g1', 'g2') }, order: { rank: ['g1', 'g2'] }, responses: text('why@g1', 'how@g1') })
+    const stops = trailStops(flattenSteps(def, data), data)
+    expect(stops.map((s) => [s.label, s.state])).toEqual([
+      ['Intro', 'todo'], ['a', 'todo'], ['Goals', 'done'], ['Rank', 'done'], ['G1', 'done'], ['G2', 'todo'], ['last', 'todo'],
+    ])
+    expect(stops[4].keys).toEqual(['why@g1', 'how@g1'])
+  })
+
+  it('sums suggested minutes of Steps not Done and counts missing Loop Items at the minimum', () => {
+    // a 2 + goals 10 + last 1 = 13, plus a Loop for the 2 goals still missing (5 each) = 10
+    expect(timeLeft(def, emptyData('x'))).toEqual({ minutes: 23, atLeast: true })
+  })
+
+  it('is exact once the List has its minimum, and leaves out Done and skipped Steps', () => {
+    const data = withData({
+      items: { goals: goals('g1', 'g2') }, order: { rank: ['g1', 'g2'] }, seen: { intro: true },
+      responses: text('a', 'why@g1', 'how@g1'), skipped: { last: true },
+    })
+    expect(timeLeft(def, data)).toEqual({ minutes: 5, atLeast: false }) // g2's why+how
+  })
+
+  it('formats minutes', () => {
+    expect(formatMinutes(0)).toBe('less than a minute')
+    expect(formatMinutes(25)).toBe('about 25 min')
+    expect(formatMinutes(117)).toBe('about 1 h 57 min')
+    expect(formatMinutes(120)).toBe('about 2 h')
   })
 })

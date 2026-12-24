@@ -95,4 +95,14 @@ describe('List, Order and Guide steps', () => {
     expect((await store.markSeen('demo', 'intro')).seen).toEqual({ intro: true })
     await expect(store.markSeen('demo', 'plain')).rejects.toBeInstanceOf(InvalidError)
   })
+
+  it('records skipped stops, including Loop stops, and clears them when an Item is deleted', async () => {
+    await store.saveItems('demo', 'goals', items(A, B))
+    expect((await store.markSkipped('demo', 'plain')).skipped).toEqual({ plain: true })
+    expect((await store.markSkipped('demo', `why@${A}`)).skipped[`why@${A}`]).toBe(true)
+    expect((await store.saveItems('demo', 'goals', items(B))).skipped[`why@${A}`]).toBeUndefined()
+    await expect(store.markSkipped('demo', 'intro')).rejects.toBeInstanceOf(InvalidError)
+    await expect(store.markSkipped('demo', `why@${C}`)).rejects.toBeInstanceOf(InvalidError)
+    await expect(store.markSkipped('demo', 'nope')).rejects.toBeInstanceOf(InvalidError)
+  })
 })

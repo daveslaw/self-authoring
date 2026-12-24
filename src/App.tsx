@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { activeItems, orderedItems } from '../shared/definition.ts'
 import type { ExerciseData, ExercisePayload, ExerciseSummary, ResponseRecord } from '../shared/types.ts'
-import { listExercises, loadExercise, markSeen } from './api.ts'
-import { flattenSteps, isDone, resumeKey } from './engine.ts'
+import { listExercises, loadExercise, markSeen, markSkipped } from './api.ts'
+import { flattenSteps, isDone, isSkipped, resumeKey, timeLeft, trailStops } from './engine.ts'
 import { useHashRoute } from './useHashRoute.ts'
+import { BackgroundPanel } from './BackgroundPanel.tsx'
+import { Drawer } from './Drawer.tsx'
 import { GuideStep } from './GuideStep.tsx'
 import { ListStep } from './ListStep.tsx'
 import { OrderStep } from './OrderStep.tsx'
+import { StepMap } from './StepMap.tsx'
+import { Trail } from './Trail.tsx'
 import { WriteStep } from './WriteStep.tsx'
 
 export function App() {
@@ -75,9 +79,16 @@ interface ExerciseProps {
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
+type DrawerState = null | { kind: 'map' } | { kind: 'background'; stageId: string }
+
 function ExerciseScreen({ id, stepId, go }: ExerciseProps) {
   const [payload, setPayload] = useState<ExercisePayload | null>(null)
   const [failed, setFailed] = useState(false)
+  const [drawer, setDrawer] = useState<DrawerState>(null)
+  /** Where you left off in each Stage's Background (null = the contents list). */
+  const [bgPage, setBgPage] = useState<Record<string, string | null>>({})
+  /** True when opening the Exercise sent you to where you left off. */
+  const [resumed, setResumed] = useState(false)
   const beforeNext = useRef<(() => Promise<void>) | null>(null)
   const registerBeforeNext = useCallback((fn: (() => Promise<void>) | null) => {
     beforeNext.current = fn
@@ -90,16 +101,20 @@ function ExerciseScreen({ id, stepId, go }: ExerciseProps) {
   const onSaved = useCallback((key: string, record: ResponseRecord) => {
     setPayload((p) => p && { ...p, data: { ...p.data, responses: { ...p.data.responses, [key]: record } } })
   }, [])
-  /** Items, order and seen come back from the server; Responses here are never older than its copy. */
+  /** Items, order, seen and skipped come back from the server; Responses here are never older than its copy. */
   const onData = useCallback((data: ExerciseData) => {
     setPayload((p) => p && { ...p, data: { ...data, responses: { ...data.responses, ...p.data.responses } } })
   }, [])
+  const closeDrawer = useCallback(() => setDrawer(null), [])
 
   const flat = payload ? flattenSteps(payload.definition, payload.data) : []
-  // Opening the Exercise lands on the first Step not Done.
+  // Opening the Exercise lands on the first Step neither Done nor skipped.
   const resume = payload ? (resumeKey(payload.definition, payload.data) ?? flat[flat.length - 1]?.key) : null
   useEffect(() => {
-    if (payload && !stepId && resume) go({ exerciseId: id, stepId: resume }, true)
+    if (payload && !stepId && resume) {
+      setResumed(true)
+      go({ exerciseId: id, stepId: resume }, true)
+    }
   }, [payload, stepId, resume])
 
   if (failed) return <Message title="Couldn’t open this Exercise">Check that the server is running, then reload.</Message>
@@ -149,79 +164,142 @@ function ExerciseScreen({ id, stepId, go }: ExerciseProps) {
     e.preventDefault()
     if (blocked) return
     try {
-      if (step.kind === 'guide' && !data.seen[step.id]) onData(await markSeen(id, step.id))
-      else await beforeNext.current?.()
+      if (step.kind === 'guide') {
+        if (!data.seen[step.id]) onData(await markSeen(id, step.id))
+      } else {
+        await beforeNext.current?.()
+        // Moving past an unfinished Step skips it: it stays visible, never blocks, and resume passes it by.
+        if (!isDone(at, data) && !data.skipped[at.key]) onData(await markSkipped(id, at.key))
+      }
     } catch {
       /* a failed confirm doesn't stop you moving on; the Step shows its own save status */
     }
+    setResumed(false)
     go({ exerciseId: id, stepId: next ? next.key : 'end' })
   }
 
+  const stops = trailStops(flat, data)
+  const skipped = flat.filter((f) => isSkipped(f, data))
+  const stage = at.stage
+  const stageStops = stops.filter((st) => st.stage === stage)
+  const place = stageStops.findIndex((st) => st.keys.includes(at.key)) + 1
   const suggested = step.kind === 'guide' ? undefined : step.suggestedMinutes
+
+  const openBackground = (stageId: string, topic?: string) => {
+    if (topic) setBgPage((m) => ({ ...m, [stageId]: topic }))
+    setDrawer({ kind: 'background', stageId })
+  }
+  const bgStage = drawer?.kind === 'background' ? definition.stages.find((s) => s.id === drawer.stageId) : undefined
+
   return (
-    <div className="shell">
-      <main className="card">
-        {step.kind === 'write' && (
-          <WriteStep
-            key={at.key}
-            exerciseId={id}
-            step={step}
-            responseKey={at.key}
-            initialText={data.responses[at.key]?.text ?? ''}
-            about={at.item && at.loop ? { label: `${cap(at.loop.itemName)} ${at.loop.position + 1} of ${at.loop.count}`, item: at.item } : undefined}
-            onSaved={onSaved}
-          />
-        )}
-        {step.kind === 'list' && (
-          <ListStep key={at.key} exerciseId={id} step={step} savedItems={data.items[step.id] ?? []} onData={onData} />
-        )}
-        {step.kind === 'order' && (
-          <OrderStep
-            key={at.key}
-            exerciseId={id}
-            step={step}
-            items={orderedItems(definition, data, step.id)}
-            hasSavedOrder={data.order[step.id] !== undefined}
-            onData={onData}
-            registerBeforeNext={registerBeforeNext}
-          />
-        )}
-        {step.kind === 'guide' && <GuideStep key={at.key} step={step} />}
-        <nav className="nav">
-          {prev ? (
-            <a className="btn" href={hash(prev.key)}>
-              Back
-            </a>
-          ) : (
-            <span />
+    <>
+      <Trail
+        stages={definition.stages}
+        stops={stops}
+        current={at}
+        timeLeft={timeLeft(definition, data)}
+        skippedCount={new Set(skipped.map((f) => (f.item ? f.item.id : f.key))).size}
+        firstSkippedHref={skipped[0] ? hash(skipped[0].key) : null}
+        hrefFor={hash}
+        onOpenMap={() => setDrawer({ kind: 'map' })}
+      />
+      <div className="shell">
+        <main className="card">
+          {resumed && <p className="resumed">Continue where you left off.</p>}
+          {step.kind === 'write' && (
+            <WriteStep
+              key={at.key}
+              exerciseId={id}
+              step={step}
+              responseKey={at.key}
+              initialText={data.responses[at.key]?.text ?? ''}
+              about={at.item && at.loop ? { label: `${cap(at.loop.itemName)} ${at.loop.position + 1} of ${at.loop.count}`, item: at.item } : undefined}
+              onSaved={onSaved}
+            />
           )}
-          <a className={`btn primary ${blocked ? 'disabled' : ''}`} href={hash(next ? next.key : 'end')} aria-disabled={blocked} onClick={goNext}>
-            Next
-          </a>
-        </nav>
-      </main>
-      <aside className="margin" aria-label="Where you are">
-        <p className="here">
-          <b>
-            {at.stage.title} · {at.indexInStage + 1} of {at.stageSize}
-          </b>
-          {step.title}
-        </p>
-        {at.loop && at.item && (
-          <p>
+          {step.kind === 'list' && (
+            <ListStep key={at.key} exerciseId={id} step={step} savedItems={data.items[step.id] ?? []} onData={onData} />
+          )}
+          {step.kind === 'order' && (
+            <OrderStep
+              key={at.key}
+              exerciseId={id}
+              step={step}
+              items={orderedItems(definition, data, step.id)}
+              hasSavedOrder={data.order[step.id] !== undefined}
+              onData={onData}
+              registerBeforeNext={registerBeforeNext}
+            />
+          )}
+          {step.kind === 'guide' && <GuideStep key={at.key} step={step} />}
+          <nav className="nav">
+            {prev ? (
+              <a className="btn" href={hash(prev.key)} onClick={() => setResumed(false)}>
+                Back
+              </a>
+            ) : (
+              <span />
+            )}
+            <a className={`btn primary ${blocked ? 'disabled' : ''}`} href={hash(next ? next.key : 'end')} aria-disabled={blocked} onClick={goNext}>
+              Next
+            </a>
+          </nav>
+        </main>
+        <aside className="margin" aria-label="Where you are">
+          <p className="here">
             <b>
-              {cap(at.loop.itemName)} {at.loop.position + 1} of {at.loop.count}
+              {stage.title} · {place} of {stageStops.length}
             </b>
-            {at.item.title}
+            {step.title}
           </p>
-        )}
-        {suggested && (
-          <p>
-            <b>About {suggested} min</b>
-            suggested for this step
-          </p>
-        )}
-      </aside>
-    </div>
+          {at.loop && at.item && (
+            <p>
+              <b>
+                {cap(at.loop.itemName)} {at.loop.position + 1} of {at.loop.count}
+              </b>
+              {at.item.title}
+            </p>
+          )}
+          {suggested && (
+            <p>
+              <b>About {suggested} min</b>
+              suggested for this step
+            </p>
+          )}
+          {stage.background && (
+            <p>
+              <button type="button" className="linklike" onClick={() => openBackground(stage.id, step.backgroundPage)}>
+                Background
+              </button>
+            </p>
+          )}
+        </aside>
+      </div>
+      {drawer?.kind === 'map' && (
+        <Drawer title="Step map" onClose={closeDrawer}>
+          <StepMap
+            definition={definition}
+            data={data}
+            flat={flat}
+            currentKey={at.key}
+            hrefFor={hash}
+            onNavigate={closeDrawer}
+            onOpenBackground={(stageId) => openBackground(stageId)}
+          />
+        </Drawer>
+      )}
+      {bgStage && (
+        <Drawer
+          title={`Background · ${bgStage.title}`}
+          onClose={closeDrawer}
+        >
+          <BackgroundPanel
+            stage={bgStage}
+            pageId={bgPage[bgStage.id] ?? null}
+            onPage={(pageId) => setBgPage((m) => ({ ...m, [bgStage.id]: pageId }))}
+          />
+        </Drawer>
+      )}
+    </>
   )
 }

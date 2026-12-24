@@ -120,6 +120,7 @@ export class Store {
       data.items[stepId] = clean
       for (const gone of removed) {
         for (const key of Object.keys(data.responses)) if (key.endsWith(`@${gone}`)) delete data.responses[key]
+        for (const key of Object.keys(data.skipped)) if (key.endsWith(`@${gone}`)) delete data.skipped[key]
         for (const [k, ids] of Object.entries(data.order)) data.order[k] = ids.filter((x) => x !== gone)
       }
       return data
@@ -146,6 +147,22 @@ export class Store {
     return this.mutate(id, (def, data) => {
       if (findStep(def, stepId)?.step.kind !== 'guide') throw new InvalidError(`"${stepId}" is not a Guide step`)
       data.seen[stepId] = true
+      return data
+    })
+  }
+
+  /** Records that you moved past a stop without finishing it (key as for responses). */
+  markSkipped(id: string, key: string): Promise<ExerciseData> {
+    return this.mutate(id, (def, data) => {
+      const [stepId, itemId, ...extra] = key.split('@')
+      const found = findStep(def, stepId)
+      if (extra.length || !found || found.step.kind === 'guide') throw new InvalidError(`Can't skip "${key}"`)
+      if (found.loop) {
+        const order = findStep(def, found.loop.over)?.step
+        const listId = order?.kind === 'order' ? order.of : ''
+        if (!itemId || !(data.items[listId] ?? []).some((i) => i.id === itemId)) throw new InvalidError(`No Item "${itemId}"`)
+      } else if (itemId !== undefined) throw new InvalidError(`Step "${stepId}" is not in a Loop`)
+      data.skipped[key] = true
       return data
     })
   }

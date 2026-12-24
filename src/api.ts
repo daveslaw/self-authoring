@@ -56,3 +56,5 @@ export const saveItemsOnExit = (id: string, step: string, items: Item[]) => {
     body: JSON.stringify({ items }),
   }).catch(() => undefined)
 }
+
+export const markSkipped = (id: string, key: string) => put<ExerciseData>(`${base(id)}/skipped/${encodeURIComponent(key)}`)

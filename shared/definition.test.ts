@@ -46,7 +46,7 @@ describe('definition helpers', () => {
 
   it('fills in fields missing from older files', () => {
     expect(normalizeData({ exerciseId: 'x', responses: { a: { text: 't', updatedAt: '' } } } as never, 'x')).toMatchObject({
-      version: 1, items: {}, order: {}, seen: {}, responses: { a: { text: 't' } },
+      version: 1, items: {}, order: {}, seen: {}, skipped: {}, responses: { a: { text: 't' } },
     })
   })
 })

@@ -77,6 +77,8 @@ export function createApp(store: Store, options: AppOptions = {}) {
 
   app.put('/api/exercises/:id/seen/:step', async (c) => c.json(await store.markSeen(c.req.param('id'), c.req.param('step'))))
 
+  app.put('/api/exercises/:id/skipped/:key', async (c) => c.json(await store.markSkipped(c.req.param('id'), c.req.param('key'))))
+
   if (options.distDir) {
     app.use('/*', serveStatic({ root: options.distDir }))
   }
