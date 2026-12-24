@@ -41,7 +41,6 @@ Tickets are files in `wayfinder/tickets/`. Frontmatter: `type` (wayfinder:resear
 
 ## Not yet specified
 
-- **Version history of edits**: whether earlier versions of a Response are kept when you edit it, and how you'd get them back. Decided out of v1 in Review and reread; revisit now that storage is settled (Tech stack and storage).
 
 ## Out of scope
 

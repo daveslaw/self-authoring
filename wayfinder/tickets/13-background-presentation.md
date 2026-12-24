@@ -2,7 +2,7 @@
 title: Background presentation
 type: wayfinder:grilling
 status: open
-assignee:
+assignee: David Lawrence
 blocked_by: []
 ---
 
