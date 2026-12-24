@@ -39,6 +39,7 @@ Tickets are files in `wayfinder/tickets/`. Frontmatter: `type` (wayfinder:resear
 - [Tech stack and storage](tickets/09-tech-stack-and-storage.md): a tiny local Node server (Brave blocks File System Access) writes one JSON file per Exercise to a folder, with Markdown export on demand; React + Vite + TypeScript; safe saves plus daily snapshots (last 7); a double-click `.bat` start, localhost only.
 - [Engagement beyond writing](tickets/10-engagement-beyond-writing.md): optional calendar (`.ics`) reminders you set yourself; "a good place to stop" markers at Stage and Loop Item ends; a quiet closing screen after each Stage or Exercise; no time-boxed sessions, streaks or badges.
 - [Background presentation](tickets/13-background-presentation.md): drawer opens on a contents list and reopens where you left off, plus a Background line in the step map; the link opens at the current topic's page; never proactive and never tracked.
+- [Version history of edits](tickets/15-version-history.md): every Response keeps earlier versions in its Exercise file, saved on leaving a Step if changed and never pruned; an "Earlier versions" link with Restore on the reading pages only.
 
 ## Not yet specified
 
