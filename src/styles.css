@@ -186,3 +186,43 @@ ul.plain { list-style: none; padding: 0; display: grid; gap: 12px; margin-top: 2
 .hit span { color: var(--mute); font-size: 15px; }
 mark { background: #f6e7a8; color: inherit; border-radius: 3px; }
 .end-links { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* home */
+.home { max-width: 760px; }
+.home-title { font-size: 15px; font-weight: 600; color: var(--mute); margin-bottom: 14px; }
+.next-card { background: var(--panel); border-radius: 22px; padding: 30px 36px; box-shadow: 0 1px 0 var(--line); margin-bottom: 36px; }
+.next-kicker { color: var(--accent); font-size: 14px; font-weight: 600; }
+.next-card h2 { font-size: 28px; line-height: 1.25; letter-spacing: -0.015em; margin: 4px 0 8px; }
+.next-at { margin-bottom: 12px; }
+.bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 6px 0 8px; }
+.bar span { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+.next-card .btn { margin-top: 12px; }
+.path-head { display: flex; justify-content: space-between; align-items: baseline; }
+.path-head h2 { font-size: 20px; font-weight: 600; }
+.toggle { font-size: 14px; color: var(--mute); }
+.path-note { margin: 2px 0 14px; }
+.path { list-style: none; padding: 0; display: grid; gap: 10px; margin-bottom: 36px; }
+.pin-row { display: grid; grid-template-columns: 26px 1fr auto; gap: 14px; align-items: center; background: var(--panel); border-radius: 16px; padding: 16px 20px; }
+.pin { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-size: 13px; color: #fff; }
+.pin-row.finished .pin { background: var(--accent); border-color: var(--accent); }
+.pin-row.started .pin, .pin-row.is-next .pin { border-color: var(--accent); background: var(--soft); }
+.pin-body { display: grid; gap: 1px; min-width: 0; }
+.pin-body span { color: var(--mute); font-size: 15px; }
+.pin-body small { color: var(--mute); font-size: 13px; }
+.pin-actions { display: grid; gap: 4px; justify-items: end; }
+.reminders { margin-top: 36px; background: var(--panel); border-radius: 16px; padding: 14px 22px; }
+.reminders summary { cursor: pointer; font-weight: 600; }
+.reminders p { margin: 10px 0; }
+.reminders fieldset { border: 0; padding: 0; margin: 10px 0; }
+.days { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.days label { padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-size: 15px; }
+.days label.on { background: var(--soft); border-color: var(--accent); }
+.days input { accent-color: var(--accent); }
+.remind-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.remind-row input[type=time] { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.stop-note { color: var(--mute); font-size: 14px; margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.stop-note a { color: var(--accent); }
+.closing .excerpts { margin: 18px 0 8px; display: grid; gap: 10px; }
+.closing blockquote { border-left: 3px solid var(--soft); padding-left: 14px; color: var(--text); }
+@media (max-width: 800px) { .pin-row { grid-template-columns: 26px 1fr; } .pin-actions { grid-column: 2; justify-items: start; } }

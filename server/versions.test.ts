@@ -113,3 +113,15 @@ describe('Markdown export', () => {
     expect(bad.status).toBe(400)
   })
 })
+
+describe('settings', () => {
+  it('start at defaults, save a reminder, and refuse bad ones', async () => {
+    expect(await store.loadSettings()).toEqual({ pastFirst: false, reminder: null })
+    const saved = await store.saveSettings({ pastFirst: true, reminder: { days: [3, 1, 1], time: '09:30' } })
+    expect(saved).toEqual({ pastFirst: true, reminder: { days: [1, 3], time: '09:30' } })
+    expect(await store.loadSettings()).toEqual(saved)
+    expect(() => store.saveSettings({ pastFirst: true, reminder: { days: [9], time: '09:30' } })).toThrow(InvalidError)
+    expect(() => store.saveSettings({ pastFirst: true, reminder: { days: [1], time: '25:00' } })).toThrow(InvalidError)
+    expect(() => store.saveSettings({})).toThrow(InvalidError)
+  })
+})

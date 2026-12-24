@@ -1,5 +1,5 @@
 import type { StageDefinition } from '../shared/types.ts'
-import { formatMinutes, type FlatStep, type Stop, type TimeLeft } from './engine.ts'
+import { describeTime, type FlatStep, type Stop, type TimeLeft } from './engine.ts'
 
 interface Props {
   stages: StageDefinition[]
@@ -10,13 +10,14 @@ interface Props {
   firstSkippedHref: string | null
   hrefFor: (key: string) => string
   readHref: string
+  homeHref: string
   onOpenMap: () => void
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /** Slim, always visible: a milestone per Stage, one stop per Step (a Loop: one per Item). */
-export function Trail({ stages, stops, current, timeLeft, skippedCount, firstSkippedHref, hrefFor, readHref, onOpenMap }: Props) {
+export function Trail({ stages, stops, current, timeLeft, skippedCount, firstSkippedHref, hrefFor, readHref, homeHref, onOpenMap }: Props) {
   const groups = stages.map((stage) => ({ stage, stops: stops.filter((s) => s.stage === stage) })).filter((g) => g.stops.length > 0)
   const here = groups.find((g) => g.stage === current.stage)
   const place = here ? here.stops.findIndex((s) => s.keys.includes(current.key)) + 1 : 0
@@ -56,7 +57,10 @@ export function Trail({ stages, stops, current, timeLeft, skippedCount, firstSki
           )}
         </span>
         <span>
-          {timeLeft.minutes > 0 ? `${timeLeft.atLeast ? 'at least ' : ''}${formatMinutes(timeLeft.minutes)} left` : ''}
+          {timeLeft.minutes > 0 ? `${describeTime(timeLeft)} left` : ''}
+          <a className="linklike" href={homeHref}>
+            Home
+          </a>
           <a className="linklike" href={readHref}>
             Read your writing
           </a>

@@ -3,8 +3,10 @@ import { activeItems, orderedItems } from '../shared/definition.ts'
 import type { ExerciseData, ExercisePayload, ExerciseSummary, ResponseRecord } from '../shared/types.ts'
 import { listExercises, loadExercise, markSeen, markSkipped } from './api.ts'
 import { flattenSteps, isDone, isSkipped, resumeKey, timeLeft, trailStops } from './engine.ts'
+import { writtenEntries, firstLine } from './reading.ts'
 import { useHashRoute } from './useHashRoute.ts'
 import { BackgroundPanel } from './BackgroundPanel.tsx'
+import { Home } from './Home.tsx'
 import { Drawer } from './Drawer.tsx'
 import { GuideStep } from './GuideStep.tsx'
 import { ListStep } from './ListStep.tsx'
@@ -23,11 +25,6 @@ export function App() {
     listExercises().then(setExercises, () => setFailed(true))
   }, [])
 
-  // Slice 1 has no Home yet: with a single Exercise, open it straight away.
-  useEffect(() => {
-    if (exercises?.length === 1 && !route.exerciseId) go({ exerciseId: exercises[0].id, stepId: null }, true)
-  }, [exercises, route.exerciseId])
-
   if (failed) {
     return (
       <Message title="Can’t reach the app’s server">
@@ -43,22 +40,7 @@ export function App() {
       </Message>
     )
   }
-  if (!route.exerciseId) {
-    return (
-      <main className="page narrow">
-        <h1 className="question">Choose an Exercise</h1>
-        <ul className="plain">
-          {exercises.map((e) => (
-            <li key={e.id}>
-              <a className="btn" href={`#/${encodeURIComponent(e.id)}`}>
-                {e.title}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </main>
-    )
-  }
+  if (!route.exerciseId) return <Home exercises={exercises} />
   return <ExerciseScreen key={route.exerciseId} id={route.exerciseId} stepId={route.stepId} sub={route.sub ?? null} go={go} />
 }
 
@@ -130,6 +112,11 @@ function ExerciseScreen({ id, stepId, sub, go }: ExerciseProps) {
     return <ReadScreen exerciseId={id} definition={definition} data={data} itemId={sub} onSaved={onSaved} />
   }
 
+  if (stepId?.startsWith('done~')) {
+    const stage = definition.stages.find((st) => st.id === stepId.slice(5))
+    if (stage) return <StageDone exerciseId={id} definition={definition} data={data} flat={flat} stage={stage} hash={hash} go={go} />
+  }
+
   if (stepId === 'end') {
     const left = flat.find((f) => !isDone(f, data))
     return (
@@ -147,13 +134,16 @@ function ExerciseScreen({ id, stepId, sub, go }: ExerciseProps) {
         ) : (
           <>
             <h1 className="question">You’ve finished {definition.title}</h1>
-            <p className="hints">Everything you wrote is saved.</p>
+            <p className="hints">Everything you wrote is saved. Nothing is locked: you can change any of it later.</p>
             <p className="end-links">
               <a className="btn primary" href={hash('read')}>
                 Read your writing
               </a>{' '}
               <a className="btn" href={hash(flat[flat.length - 1].key)}>
                 Back to the last step
+              </a>{' '}
+              <a className="btn" href="#/">
+                Home
               </a>
             </p>
           </>
@@ -167,6 +157,10 @@ function ExerciseScreen({ id, stepId, sub, go }: ExerciseProps) {
   const prev = flat[at.index - 1]
   const next = flat[at.index + 1]
   const { step } = at
+  // Leaving the last Step of a Stage goes through that Stage's closing screen (which skips itself if it isn't finished).
+  const after = !next ? 'end' : next.stage !== at.stage ? `done~${at.stage.id}` : next.key
+  const endsStage = !next || next.stage !== at.stage
+  const endsItem = Boolean(at.item) && (endsStage || next?.item?.id !== at.item?.id)
   // Only blocked where a Step needs Items that don't exist yet.
   const blocked = step.kind === 'order' && activeItems(data, step.of).length === 0
 
@@ -185,7 +179,7 @@ function ExerciseScreen({ id, stepId, sub, go }: ExerciseProps) {
       /* a failed confirm doesn't stop you moving on; the Step shows its own save status */
     }
     setResumed(false)
-    go({ exerciseId: id, stepId: next ? next.key : 'end' })
+    go({ exerciseId: id, stepId: after })
   }
 
   const stops = trailStops(flat, data)
@@ -212,6 +206,7 @@ function ExerciseScreen({ id, stepId, sub, go }: ExerciseProps) {
         firstSkippedHref={skipped[0] ? hash(skipped[0].key) : null}
         hrefFor={hash}
         readHref={hash('read')}
+        homeHref="#/"
         onOpenMap={() => setDrawer({ kind: 'map' })}
       />
       <div className="shell">
@@ -243,6 +238,12 @@ function ExerciseScreen({ id, stepId, sub, go }: ExerciseProps) {
             />
           )}
           {step.kind === 'guide' && <GuideStep key={at.key} step={step} />}
+          {(endsStage || endsItem) && (
+            <p className="stop-note">
+              {endsStage ? `That’s the end of ${stage.title}.` : `That’s the end of ${at.loop ? cap(at.loop.itemName) : 'this'} ${at.loop ? at.loop.position + 1 : ''}.`} A good place to stop for now:
+              everything is saved. <a href="#/">Back to home</a>
+            </p>
+          )}
           <nav className="nav">
             {prev ? (
               <a className="btn" href={hash(prev.key)} onClick={() => setResumed(false)}>
@@ -251,7 +252,7 @@ function ExerciseScreen({ id, stepId, sub, go }: ExerciseProps) {
             ) : (
               <span />
             )}
-            <a className={`btn primary ${blocked ? 'disabled' : ''}`} href={hash(next ? next.key : 'end')} aria-disabled={blocked} onClick={goNext}>
+            <a className={`btn primary ${blocked ? 'disabled' : ''}`} href={hash(after)} aria-disabled={blocked} onClick={goNext}>
               Next
             </a>
           </nav>
@@ -312,5 +313,55 @@ function ExerciseScreen({ id, stepId, sub, go }: ExerciseProps) {
         </Drawer>
       )}
     </>
+  )
+}
+
+interface StageDoneProps {
+  exerciseId: string
+  definition: ExercisePayload['definition']
+  data: ExerciseData
+  flat: ReturnType<typeof flattenSteps>
+  stage: ExercisePayload['definition']['stages'][number]
+  hash: (key: string) => string
+  go: ReturnType<typeof useHashRoute>[1]
+}
+
+/** A calm closing screen after the last Step of a Stage: what you wrote, and where to go next. */
+function StageDone({ exerciseId, definition, data, flat, stage, hash, go }: StageDoneProps) {
+  const mine = flat.filter((f) => f.stage === stage)
+  const finished = mine.length > 0 && mine.every((f) => isDone(f, data))
+  const at = definition.stages.indexOf(stage)
+  const nextFlat = flat.find((f) => definition.stages.indexOf(f.stage) > at)
+  const nextStage = nextFlat?.stage
+
+  useEffect(() => {
+    if (!finished) go({ exerciseId, stepId: nextFlat?.key ?? 'end' }, true)
+  }, [finished])
+  if (!finished) return null
+
+  const excerpts = writtenEntries(definition, data).filter((w) => w.stageTitle === stage.title).slice(0, 3)
+  return (
+    <main className="page narrow closing">
+      <h1 className="question">You’ve finished {stage.title}</h1>
+      <p className="hints">Everything you wrote is saved. This is a good place to stop for now.</p>
+      {excerpts.length > 0 && (
+        <div className="excerpts">
+          {excerpts.map((w) => (
+            <blockquote key={w.key}>{firstLine(w.text, 160)}</blockquote>
+          ))}
+        </div>
+      )}
+      <p className="end-links">
+        <a className="btn primary" href={hash(nextFlat?.key ?? 'end')}>
+          {nextStage ? `Carry on to ${nextStage.title}` : 'Finish'}
+        </a>
+        <a className="btn" href={hash('read')}>
+          Read your writing
+        </a>
+        <a className="btn" href="#/">
+          Back to home
+        </a>
+      </p>
+    </main>
   )
 }

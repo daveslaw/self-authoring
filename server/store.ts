@@ -9,11 +9,14 @@ import type {
   ExerciseSummary,
   Item,
   ResponseRecord,
+  Settings,
 } from '../shared/types.ts'
+import { defaultSettings } from '../shared/types.ts'
 
 export class NotFoundError extends Error {}
 export class InvalidError extends Error {}
 
+const SETTINGS_FILE = 'app-settings.json'
 const ID = /^[a-z0-9][a-z0-9-]*$/
 const ITEM_ID = /^[a-z0-9-]{8,40}$/
 
@@ -49,7 +52,7 @@ export class Store {
       const id = name.slice(0, -5)
       if (!ID.test(id)) continue
       const def = await this.loadDefinition(id)
-      out.push({ id: def.id, title: def.title })
+      out.push({ id: def.id, title: def.title, ...(def.description ? { description: def.description } : {}) })
     }
     return out
   }
@@ -65,6 +68,36 @@ export class Store {
     const def = JSON.parse(raw) as ExerciseDefinition
     if (def.id !== id) throw new InvalidError(`Exercise file ${id}.json declares id "${def.id}"`)
     return def
+  }
+
+  async loadSettings(): Promise<Settings> {
+    try {
+      const raw = JSON.parse(await fs.readFile(path.join(this.opts.dataDir, SETTINGS_FILE), 'utf8')) as Partial<Settings>
+      return { ...defaultSettings(), ...raw }
+    } catch {
+      return defaultSettings()
+    }
+  }
+
+  saveSettings(input: unknown): Promise<Settings> {
+    const given = (input ?? {}) as Partial<Settings>
+    if (typeof given.pastFirst !== 'boolean') throw new InvalidError('pastFirst must be true or false')
+    let reminder: Settings['reminder'] = null
+    if (given.reminder) {
+      const { days, time } = given.reminder
+      const okDays = Array.isArray(days) && days.length > 0 && days.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+      if (!okDays || typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new InvalidError('Bad reminder')
+      reminder = { days: [...new Set(days)].sort(), time }
+    }
+    const settings: Settings = { pastFirst: given.pastFirst, reminder }
+    const prev = this.queues.get(SETTINGS_FILE) ?? Promise.resolve()
+    const run = prev.catch(() => undefined).then(async () => {
+      await this.snapshotOncePerDay()
+      await this.writeFileSafely(path.join(this.opts.dataDir, SETTINGS_FILE), JSON.stringify(settings, null, 2))
+      return settings
+    })
+    this.queues.set(SETTINGS_FILE, run)
+    return run
   }
 
   async exportMarkdown(id: string): Promise<string> {

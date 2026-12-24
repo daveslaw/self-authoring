@@ -4,6 +4,8 @@
 export interface ExerciseDefinition {
   id: string
   title: string
+  /** One line for the Home path. */
+  description?: string
   stages: StageDefinition[]
 }
 
@@ -136,7 +138,18 @@ export interface ResponseVersion {
 export interface ExerciseSummary {
   id: string
   title: string
+  description?: string
 }
+
+/** Small preferences kept next to your writing (data/app-settings.json). */
+export interface Settings {
+  /** Home suggests Past Authoring first instead of last. */
+  pastFirst: boolean
+  /** The calendar reminder you last made, so the form remembers it. Days are 0 (Sunday) to 6. */
+  reminder: { days: number[]; time: string } | null
+}
+
+export const defaultSettings = (): Settings => ({ pastFirst: false, reminder: null })
 
 export interface ExercisePayload {
   definition: ExerciseDefinition

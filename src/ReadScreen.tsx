@@ -2,8 +2,9 @@ import { useState } from 'react'
 import type { ExerciseData, ExerciseDefinition, ResponseRecord } from '../shared/types.ts'
 import { exportUrl } from './api.ts'
 import { flattenSteps } from './engine.ts'
-import { firstLine, loopGroups, pickRevisit, searchWriting, sourceLabel, writtenEntries, type Written } from './reading.ts'
+import { firstLine, loopGroups, searchWriting, sourceLabel, writtenEntries } from './reading.ts'
 import { ResponseBlock } from './ResponseBlock.tsx'
+import { Revisit } from './Revisit.tsx'
 
 interface Props {
   exerciseId: string
@@ -32,6 +33,8 @@ export function ReadScreen({ exerciseId, definition, data, itemId, onSaved }: Pr
             <a href={`${base}/read`}>All your writing</a>
           </>
         )}
+        {' · '}
+        <a href="#/">Home</a>
       </p>
       {itemId ? (
         <ItemPage {...{ exerciseId, definition, data, itemId, onSaved, stop, item, summary: `${base}/read` }} />
@@ -120,7 +123,7 @@ function Summary({ exerciseId, definition, data, onSaved, stop, item }: PageProp
         </section>
       ) : (
         <>
-          <Revisit entries={entries} item={item} stop={stop} />
+          <Revisit entries={entries.map((e) => ({ ...e, href: e.item ? item(e.item.id) : stop(e.key) }))} />
           {definition.stages.map((stage) => (
             <section key={stage.id} className="read-stage">
               <h2>{stage.title}</h2>
@@ -193,25 +196,6 @@ function Summary({ exerciseId, definition, data, onSaved, stop, item }: PageProp
         </>
       )}
     </>
-  )
-}
-
-function Revisit({ entries, item, stop }: { entries: Written[]; item: (id: string) => string; stop: (key: string) => string }) {
-  const [pick, setPick] = useState<Written | null>(() => pickRevisit(entries))
-  if (!pick) return null
-  // The pick may have been edited since; show what is saved now.
-  const current = entries.find((e) => e.key === pick.key) ?? pick
-  return (
-    <aside className="revisit" aria-label="Revisit something you wrote">
-      <p className="revisit-label">From {sourceLabel(current)}</p>
-      <blockquote>{current.text.length > 420 ? `${current.text.slice(0, 420).trimEnd()}…` : current.text}</blockquote>
-      <p className="rb-actions">
-        <button type="button" className="linklike" onClick={() => setPick(pickRevisit(entries, current.key))}>
-          Another
-        </button>
-        <a href={current.item ? item(current.item.id) : stop(current.key)}>Open</a>
-      </p>
-    </aside>
   )
 }
 

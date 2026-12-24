@@ -1,4 +1,4 @@
-import type { ExerciseData, ExercisePayload, ExerciseSummary, Item, ResponseRecord } from '../shared/types.ts'
+import type { ExerciseData, ExercisePayload, ExerciseSummary, Item, ResponseRecord, Settings } from '../shared/types.ts'
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error(`${res.status}`)
@@ -71,3 +71,7 @@ export const saveItemsOnExit = (id: string, step: string, items: Item[]) => {
 }
 
 export const markSkipped = (id: string, key: string) => put<ExerciseData>(`${base(id)}/skipped/${encodeURIComponent(key)}`)
+
+export const loadSettings = () => fetch('/api/settings').then(json<Settings>)
+
+export const saveSettings = (settings: Settings) => put<Settings>('/api/settings', settings)

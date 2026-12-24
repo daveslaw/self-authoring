@@ -110,3 +110,9 @@ export function countWords(text: string): number {
   const t = text.trim()
   return t === '' ? 0 : t.split(/\s+/).length
 }
+
+/** "about 25 min", or "at least 1 h 20 min" while the number of Loop Items is still open. */
+export function describeTime(t: TimeLeft): string {
+  const text = formatMinutes(t.minutes)
+  return t.atLeast ? `at least ${text.replace(/^about /, '')}` : text
+}

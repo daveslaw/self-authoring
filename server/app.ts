@@ -49,6 +49,9 @@ export function createApp(store: Store, options: AppOptions = {}) {
 
   app.get('/api/exercises', async (c) => c.json(await store.listExercises()))
 
+  app.get('/api/settings', async (c) => c.json(await store.loadSettings()))
+  app.put('/api/settings', async (c) => c.json(await store.saveSettings(await jsonBody(c))))
+
   app.get('/api/exercises/:id', async (c) => c.json(await store.loadExercise(c.req.param('id'))))
 
   const jsonBody = async (c: Context) => {
