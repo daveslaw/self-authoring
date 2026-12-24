@@ -8,6 +8,8 @@ interface Options<T> {
   save: (value: T) => Promise<void>
   /** Last-chance fire-and-forget save when the page is closing. */
   saveOnExit?: (value: T) => void
+  /** Runs once after the last save when you leave (see `leave`), only if the value changed since last time. */
+  onLeave?: (value: T) => Promise<void>
   delay?: number
 }
 
@@ -15,7 +17,7 @@ interface Options<T> {
  * Autosave for one value: saves shortly after you stop changing it, when you leave the Step
  * (unmount), when the field loses focus (call flush), and when the page closes.
  */
-export function useAutosave<T>({ initial, save, saveOnExit, delay = 700 }: Options<T>) {
+export function useAutosave<T>({ initial, save, saveOnExit, onLeave, delay = 700 }: Options<T>) {
   const [value, setValue] = useState(initial)
   const [status, setStatus] = useState<SaveStatus>('saved')
 
@@ -28,6 +30,9 @@ export function useAutosave<T>({ initial, save, saveOnExit, delay = 700 }: Optio
   saveRef.current = save
   const exitRef = useRef(saveOnExit)
   exitRef.current = saveOnExit
+  const leaveRef = useRef(onLeave)
+  leaveRef.current = onLeave
+  const left = useRef(JSON.stringify(initial))
 
   const flush = useCallback(() => {
     window.clearTimeout(timer.current)
@@ -51,18 +56,32 @@ export function useAutosave<T>({ initial, save, saveOnExit, delay = 700 }: Optio
     })
   }, [delay])
 
+  /** Leaving the field or the Step: saves what is pending, then runs onLeave if the value changed since last time. */
+  const leave = useCallback(() => {
+    flush()
+    const json = JSON.stringify(latest.current)
+    if (!leaveRef.current || json === left.current) return
+    left.current = json
+    const value = latest.current
+    chain.current = chain.current.then(() => leaveRef.current?.(value)).catch(() => undefined)
+  }, [flush])
+
   useEffect(() => {
     mounted.current = true
     const onHide = () => {
-      if (JSON.stringify(latest.current) !== lastSaved.current) exitRef.current?.(latest.current)
+      const json = JSON.stringify(latest.current)
+      if (json !== lastSaved.current || (leaveRef.current && json !== left.current)) {
+        left.current = json
+        exitRef.current?.(latest.current)
+      }
     }
     addEventListener('pagehide', onHide)
     return () => {
       removeEventListener('pagehide', onHide)
-      flush() // leaving the Step saves whatever is pending
+      leave() // leaving the Step saves whatever is pending
       mounted.current = false
     }
-  }, [flush])
+  }, [leave])
 
   const change = useCallback(
     (next: T | ((prev: T) => T)) => {
@@ -76,5 +95,5 @@ export function useAutosave<T>({ initial, save, saveOnExit, delay = 700 }: Optio
     [delay, flush],
   )
 
-  return { value, change, status, flush }
+  return { value, change, status, flush, leave }
 }

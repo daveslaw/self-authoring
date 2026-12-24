@@ -123,6 +123,14 @@ export interface ResponseRecord {
   text: string
   /** ISO timestamp of the last save. */
   updatedAt: string
+  /** Earlier versions, oldest first: one is kept on leaving a Step if the text changed. Never pruned. */
+  versions?: ResponseVersion[]
+}
+
+export interface ResponseVersion {
+  text: string
+  /** ISO timestamp of when this text was last saved. */
+  savedAt: string
 }
 
 export interface ExerciseSummary {

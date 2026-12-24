@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { Item, ResponseRecord, WriteStepDefinition } from '../shared/types.ts'
-import { saveResponse, saveResponseOnExit } from './api.ts'
+import { checkpointResponse, saveResponse, saveResponseOnExit } from './api.ts'
 import { countWords } from './engine.ts'
 import { SaveStatusText } from './SaveStatusText.tsx'
 import { useAutosave } from './useAutosave.ts'
@@ -30,6 +30,7 @@ export function WriteStep({ exerciseId, step, responseKey, initialText, about, o
     initial: initialText,
     save: async (v) => onSavedRef.current(responseKey, await saveResponse(exerciseId, responseKey, v)),
     saveOnExit: (v) => saveResponseOnExit(exerciseId, responseKey, v),
+    onLeave: async () => onSavedRef.current(responseKey, await checkpointResponse(exerciseId, responseKey)),
   })
 
   const onChange = (value: string) => {

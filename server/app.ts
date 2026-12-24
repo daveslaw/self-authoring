@@ -60,9 +60,28 @@ export function createApp(store: Store, options: AppOptions = {}) {
   const limit = bodyLimit({ maxSize: 4 * 1024 * 1024, onError: (c) => c.json({ error: 'Too large' }, 413) })
 
   app.put('/api/exercises/:id/responses/:step', limit, async (c) => {
-    const { text } = await jsonBody(c)
+    const { text, checkpoint } = await jsonBody(c)
     if (typeof text !== 'string') throw new InvalidError('Body must be {"text": string}')
-    return c.json(await store.saveResponse(c.req.param('id'), c.req.param('step'), text))
+    return c.json(await store.saveResponse(c.req.param('id'), c.req.param('step'), text, checkpoint === true))
+  })
+
+  app.put('/api/exercises/:id/responses/:step/checkpoint', async (c) =>
+    c.json(await store.checkpointResponse(c.req.param('id'), c.req.param('step'))),
+  )
+
+  app.put('/api/exercises/:id/responses/:step/restore', limit, async (c) => {
+    const { index } = await jsonBody(c)
+    if (typeof index !== 'number') throw new InvalidError('Body must be {"index": number}')
+    return c.json(await store.restoreResponse(c.req.param('id'), c.req.param('step'), index))
+  })
+
+  app.get('/api/exercises/:id/export.md', async (c) => {
+    const id = c.req.param('id')
+    const md = await store.exportMarkdown(id)
+    return c.body(md, 200, {
+      'content-type': 'text/markdown; charset=utf-8',
+      'content-disposition': `attachment; filename="${id}.md"`,
+    })
   })
 
   app.put('/api/exercises/:id/items/:step', limit, async (c) => {

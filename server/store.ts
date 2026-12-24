@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { activeItems, emptyData, findStep, normalizeData } from '../shared/definition.ts'
+import { toMarkdown } from '../shared/markdown.ts'
 import type {
   ExerciseData,
   ExerciseDefinition,
@@ -66,28 +67,52 @@ export class Store {
     return def
   }
 
+  async exportMarkdown(id: string): Promise<string> {
+    const { definition, data } = await this.loadExercise(id)
+    return toMarkdown(definition, data)
+  }
+
   async loadExercise(id: string): Promise<ExercisePayload> {
     const definition = await this.loadDefinition(id)
     return { definition, data: await this.readData(id) }
   }
 
-  /** Saves one Response. Inside a Loop the key is "stepId@itemId". */
-  saveResponse(id: string, key: string, text: string): Promise<ResponseRecord> {
+  /** Saves one Response. Inside a Loop the key is "stepId@itemId". With checkpoint, also keeps an earlier version. */
+  saveResponse(id: string, key: string, text: string, checkpoint = false): Promise<ResponseRecord> {
     return this.mutate(id, (def, data, now) => {
       if (typeof text !== 'string') throw new InvalidError('text must be a string')
-      const [stepId, itemId, ...extra] = key.split('@')
-      const found = findStep(def, stepId)
-      if (extra.length || !found || found.step.kind !== 'write') throw new InvalidError(`No Write step "${key}" in ${id}`)
-      if (found.loop) {
-        const order = findStep(def, found.loop.over)?.step
-        const listId = order?.kind === 'order' ? order.of : ''
-        const known = (data.items[listId] ?? []).some((i) => i.id === itemId)
-        if (!itemId || !known) throw new InvalidError(`No Item "${itemId}" for step "${stepId}"`)
-      } else if (itemId !== undefined) {
-        throw new InvalidError(`Step "${stepId}" is not in a Loop`)
-      }
+      checkResponseKey(def, data, key)
       const record: ResponseRecord = { text, updatedAt: now }
+      const versions = data.responses[key]?.versions
+      if (versions) record.versions = versions
+      if (checkpoint) keepVersion(record)
       data.responses[key] = record
+      return record
+    })
+  }
+
+  /** Called on leaving a Step: keeps the current text as a version if it differs from the last one kept. */
+  checkpointResponse(id: string, key: string): Promise<ResponseRecord> {
+    return this.mutate(id, (def, data) => {
+      checkResponseKey(def, data, key)
+      const record = data.responses[key]
+      if (!record) throw new InvalidError('Nothing written here yet')
+      keepVersion(record)
+      return record
+    })
+  }
+
+  /** Makes an earlier version current. The text it replaces is kept as a version, so nothing is lost. */
+  restoreResponse(id: string, key: string, index: number): Promise<ResponseRecord> {
+    return this.mutate(id, (def, data, now) => {
+      checkResponseKey(def, data, key)
+      const record = data.responses[key]
+      const chosen = record?.versions?.[index]
+      if (!record || !chosen || !Number.isInteger(index)) throw new InvalidError('No such version')
+      keepVersion(record)
+      const restored = chosen.text
+      record.text = restored
+      record.updatedAt = now
       return record
     })
   }
@@ -240,6 +265,28 @@ export class Store {
     for (const old of all.slice(0, Math.max(0, all.length - this.keep))) {
       await fs.rm(path.join(dir, old), { recursive: true, force: true })
     }
+  }
+}
+
+/** Keeps the record's current text as a version unless it is empty or the same as the last one kept. */
+function keepVersion(record: ResponseRecord) {
+  if (record.text.trim() === '') return
+  const versions = (record.versions ??= [])
+  if (versions[versions.length - 1]?.text === record.text) return
+  versions.push({ text: record.text, savedAt: record.updatedAt })
+}
+
+/** Throws unless the key names a Write step (inside a Loop: "stepId@itemId" with a known Item). */
+function checkResponseKey(def: ExerciseDefinition, data: ExerciseData, key: string) {
+  const [stepId, itemId, ...extra] = key.split('@')
+  const found = findStep(def, stepId)
+  if (extra.length || !found || found.step.kind !== 'write') throw new InvalidError(`No Write step "${key}"`)
+  if (found.loop) {
+    const order = findStep(def, found.loop.over)?.step
+    const listId = order?.kind === 'order' ? order.of : ''
+    if (!itemId || !(data.items[listId] ?? []).some((i) => i.id === itemId)) throw new InvalidError(`No Item "${itemId}" for step "${stepId}"`)
+  } else if (itemId !== undefined) {
+    throw new InvalidError(`Step "${stepId}" is not in a Loop`)
   }
 }
 

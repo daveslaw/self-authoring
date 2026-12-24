@@ -11,6 +11,7 @@ import { ListStep } from './ListStep.tsx'
 import { OrderStep } from './OrderStep.tsx'
 import { StepMap } from './StepMap.tsx'
 import { Trail } from './Trail.tsx'
+import { ReadScreen } from './ReadScreen.tsx'
 import { WriteStep } from './WriteStep.tsx'
 
 export function App() {
@@ -58,7 +59,7 @@ export function App() {
       </main>
     )
   }
-  return <ExerciseScreen key={route.exerciseId} id={route.exerciseId} stepId={route.stepId} go={go} />
+  return <ExerciseScreen key={route.exerciseId} id={route.exerciseId} stepId={route.stepId} sub={route.sub ?? null} go={go} />
 }
 
 function Message({ title, children }: { title: string; children: React.ReactNode }) {
@@ -74,6 +75,8 @@ interface ExerciseProps {
   id: string
   /** The route's stop key: a step id, "stepId@itemId" inside a Loop, or "end". */
   stepId: string | null
+  /** On the reading pages: the Item being read. */
+  sub: string | null
   go: ReturnType<typeof useHashRoute>[1]
 }
 
@@ -81,7 +84,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 type DrawerState = null | { kind: 'map' } | { kind: 'background'; stageId: string }
 
-function ExerciseScreen({ id, stepId, go }: ExerciseProps) {
+function ExerciseScreen({ id, stepId, sub, go }: ExerciseProps) {
   const [payload, setPayload] = useState<ExercisePayload | null>(null)
   const [failed, setFailed] = useState(false)
   const [drawer, setDrawer] = useState<DrawerState>(null)
@@ -123,6 +126,10 @@ function ExerciseScreen({ id, stepId, go }: ExerciseProps) {
   const { definition, data } = payload
   const hash = (key: string) => `#/${encodeURIComponent(id)}/${encodeURIComponent(key)}`
 
+  if (stepId === 'read') {
+    return <ReadScreen exerciseId={id} definition={definition} data={data} itemId={sub} onSaved={onSaved} />
+  }
+
   if (stepId === 'end') {
     const left = flat.find((f) => !isDone(f, data))
     return (
@@ -141,7 +148,10 @@ function ExerciseScreen({ id, stepId, go }: ExerciseProps) {
           <>
             <h1 className="question">You’ve finished {definition.title}</h1>
             <p className="hints">Everything you wrote is saved.</p>
-            <p>
+            <p className="end-links">
+              <a className="btn primary" href={hash('read')}>
+                Read your writing
+              </a>{' '}
               <a className="btn" href={hash(flat[flat.length - 1].key)}>
                 Back to the last step
               </a>
@@ -201,6 +211,7 @@ function ExerciseScreen({ id, stepId, go }: ExerciseProps) {
         skippedCount={new Set(skipped.map((f) => (f.item ? f.item.id : f.key))).size}
         firstSkippedHref={skipped[0] ? hash(skipped[0].key) : null}
         hrefFor={hash}
+        readHref={hash('read')}
         onOpenMap={() => setDrawer({ kind: 'map' })}
       />
       <div className="shell">

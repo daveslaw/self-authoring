@@ -9,13 +9,14 @@ interface Props {
   skippedCount: number
   firstSkippedHref: string | null
   hrefFor: (key: string) => string
+  readHref: string
   onOpenMap: () => void
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /** Slim, always visible: a milestone per Stage, one stop per Step (a Loop: one per Item). */
-export function Trail({ stages, stops, current, timeLeft, skippedCount, firstSkippedHref, hrefFor, onOpenMap }: Props) {
+export function Trail({ stages, stops, current, timeLeft, skippedCount, firstSkippedHref, hrefFor, readHref, onOpenMap }: Props) {
   const groups = stages.map((stage) => ({ stage, stops: stops.filter((s) => s.stage === stage) })).filter((g) => g.stops.length > 0)
   const here = groups.find((g) => g.stage === current.stage)
   const place = here ? here.stops.findIndex((s) => s.keys.includes(current.key)) + 1 : 0
@@ -56,6 +57,9 @@ export function Trail({ stages, stops, current, timeLeft, skippedCount, firstSki
         </span>
         <span>
           {timeLeft.minutes > 0 ? `${timeLeft.atLeast ? 'at least ' : ''}${formatMinutes(timeLeft.minutes)} left` : ''}
+          <a className="linklike" href={readHref}>
+            Read your writing
+          </a>
           <button type="button" className="linklike" onClick={onOpenMap}>
             Step map
           </button>

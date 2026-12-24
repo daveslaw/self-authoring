@@ -26,9 +26,22 @@ export const saveResponseOnExit = (id: string, step: string, text: string) => {
     method: 'PUT',
     keepalive: true,
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, checkpoint: true }),
   }).catch(() => undefined)
 }
+
+/** Called on leaving a Step: keeps the current text as an earlier version if it changed. */
+export const checkpointResponse = (id: string, step: string) =>
+  fetch(`${url(id, step)}/checkpoint`, { method: 'PUT' }).then(json<ResponseRecord>)
+
+export const restoreResponse = (id: string, step: string, index: number) =>
+  fetch(`${url(id, step)}/restore`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ index }),
+  }).then(json<ResponseRecord>)
+
+export const exportUrl = (id: string) => `/api/exercises/${encodeURIComponent(id)}/export.md`
 
 const put = <T>(path: string, body?: unknown) =>
   fetch(path, {
