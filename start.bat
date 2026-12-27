@@ -1,6 +1,7 @@
 @echo off
 rem Starts Self Authoring and opens it in Brave (or your default browser).
 cd /d "%~dp0"
+if "%~1"=="open" goto :open
 
 if not exist node_modules (
   echo Installing, one moment...
@@ -17,11 +18,7 @@ for /f "tokens=2,*" %%a in ('reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentV
 if not defined BRAVE for /f "tokens=2,*" %%a in ('reg query "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\brave.exe" /ve 2^>nul ^| find "REG_SZ"') do set "BRAVE=%%b"
 
 rem Open the browser a moment after the server starts.
-if defined BRAVE (
-  start "" /b cmd /c "timeout /t 2 >nul & start "" "%BRAVE%" %URL%"
-) else (
-  start "" /b cmd /c "timeout /t 2 >nul & start "" %URL%"
-)
+start "" /b cmd /c call "%~f0" open
 
 echo Self Authoring is running. Close this window to stop it.
 call npm start
@@ -31,3 +28,9 @@ exit /b
 echo.
 echo Something went wrong. Press any key to close.
 pause >nul
+exit /b 1
+
+:open
+ping -n 3 127.0.0.1 >nul
+if defined BRAVE (start "" "%BRAVE%" %URL%) else (start "" %URL%)
+exit /b
