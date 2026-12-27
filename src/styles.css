@@ -226,3 +226,32 @@ mark { background: #f6e7a8; color: inherit; border-radius: 3px; }
 .closing .excerpts { margin: 18px 0 8px; display: grid; gap: 10px; }
 .closing blockquote { border-left: 3px solid var(--soft); padding-left: 14px; color: var(--text); }
 @media (max-width: 800px) { .pin-row { grid-template-columns: 26px 1fr; } .pin-actions { grid-column: 2; justify-items: start; } }
+
+/* pick step */
+.pick-count { font-weight: 600; margin: 4px 0 14px; }
+.choices { border: 0; padding: 0; margin: 0 0 18px; min-width: 0; }
+.choices legend { font-size: 15px; font-weight: 600; color: var(--accent); padding: 0; margin-bottom: 6px; }
+.choices ul { list-style: none; padding: 0; display: grid; gap: 4px; }
+.choices label { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; border-radius: 10px; cursor: pointer; }
+.choices label:hover { background: var(--bg); }
+.choices label.on { background: var(--soft); }
+.choices input { accent-color: var(--accent); margin-top: 6px; width: 16px; height: 16px; flex: none; }
+.own { margin-top: 18px; }
+.own-row { display: flex; gap: 10px; margin-top: 6px; }
+.own-row .row-title { flex: 1; }
+
+/* story view */
+.spine { list-style: none; padding: 0 0 0 22px; margin: 10px 0 0; border-left: 3px solid var(--soft); display: grid; gap: 26px; }
+.chapter { position: relative; }
+.chapter::before { content: ''; position: absolute; left: -31px; top: 8px; width: 15px; height: 15px; border-radius: 50%; background: var(--accent); border: 3px solid var(--bg); }
+.chapter h3 { font-size: 19px; }
+.chapter h3 a { color: var(--text); text-decoration: none; }
+.chapter-text { color: var(--mute); margin: 0 0 6px; }
+.beats { list-style: none; padding: 0; display: grid; gap: 6px; margin-top: 8px; }
+.beats a { display: grid; gap: 1px; padding: 10px 14px; background: var(--panel); border-radius: 12px; text-decoration: none; color: var(--text); border-left: 4px solid transparent; }
+.beats a:hover { background: var(--soft); }
+.beats li.critical a { border-left-color: var(--accent); }
+.beats span { color: var(--text); font-size: 15px; }
+.beats span.mute { color: var(--mute); }
+.flag { font-style: normal; font-size: 12px; color: var(--accent); font-weight: 600; }
+.kids { padding-left: 20px; margin: 6px 0; }

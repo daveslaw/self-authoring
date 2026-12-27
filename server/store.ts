@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import { activeItems, emptyData, findStep, normalizeData } from '../shared/definition.ts'
+import { activeItems, emptyData, findStep, itemsOfStep, loopItems, normalizeData } from '../shared/definition.ts'
 import { toMarkdown } from '../shared/markdown.ts'
 import type {
   ExerciseData,
@@ -8,8 +8,11 @@ import type {
   ExercisePayload,
   ExerciseSummary,
   Item,
+  LoopDefinition,
+  PickStepDefinition,
   ResponseRecord,
   Settings,
+  StepDefinition,
 } from '../shared/types.ts'
 import { defaultSettings } from '../shared/types.ts'
 
@@ -151,14 +154,15 @@ export class Store {
   }
 
   /**
-   * Replaces the Items of a List step. An Item left out is deleted for good together with its
-   * Responses; setting an Item aside means sending it with setAside: true.
+   * Replaces the Items of a List or Pick step (`key` is the step id, or "stepId@parentItemId" for a
+   * List inside a Loop). An Item left out is deleted for good together with its Responses and
+   * anything that belongs to it; setting an Item aside means sending it with setAside: true.
    */
-  saveItems(id: string, stepId: string, items: Item[]): Promise<ExerciseData> {
+  saveItems(id: string, key: string, items: Item[]): Promise<ExerciseData> {
     return this.mutate(id, (def, data) => {
-      const step = findStep(def, stepId)?.step
-      if (step?.kind !== 'list') throw new InvalidError(`"${stepId}" is not a List step`)
+      const { step } = checkStopKey(def, data, key, ['list', 'pick'])
       if (!Array.isArray(items)) throw new InvalidError('items must be a list')
+      const known = new Set<string>(step.kind === 'pick' ? pickableIds(def, data, step, key) : [])
       const seen = new Set<string>()
       const clean: Item[] = items.map((raw) => {
         if (!raw || typeof raw.id !== 'string' || !ITEM_ID.test(raw.id)) throw new InvalidError('Bad item id')
@@ -166,6 +170,7 @@ export class Store {
         seen.add(raw.id)
         if (typeof raw.title !== 'string' || raw.title.length > 500) throw new InvalidError('Bad item title')
         if (raw.text !== undefined && (typeof raw.text !== 'string' || raw.text.length > 20000)) throw new InvalidError('Bad item text')
+        if (step.kind === 'pick' && !known.has(raw.id) && !step.allowOwn) throw new InvalidError('Not one of the choices')
         const item: Item = { id: raw.id, title: raw.title }
         if (raw.text) item.text = raw.text
         if (raw.setAside) item.setAside = true
@@ -174,13 +179,9 @@ export class Store {
       if (clean.filter((i) => !i.setAside).length > step.max) {
         throw new InvalidError(`At most ${step.max} ${step.itemName.plural}`)
       }
-      const removed = (data.items[stepId] ?? []).filter((i) => !seen.has(i.id)).map((i) => i.id)
-      data.items[stepId] = clean
-      for (const gone of removed) {
-        for (const key of Object.keys(data.responses)) if (key.endsWith(`@${gone}`)) delete data.responses[key]
-        for (const key of Object.keys(data.skipped)) if (key.endsWith(`@${gone}`)) delete data.skipped[key]
-        for (const [k, ids] of Object.entries(data.order)) data.order[k] = ids.filter((x) => x !== gone)
-      }
+      const removed = (data.items[key] ?? []).filter((i) => !seen.has(i.id)).map((i) => i.id)
+      data.items[key] = clean
+      for (const gone of removed) purgeItem(data, gone, key)
       return data
     })
   }
@@ -212,14 +213,7 @@ export class Store {
   /** Records that you moved past a stop without finishing it (key as for responses). */
   markSkipped(id: string, key: string): Promise<ExerciseData> {
     return this.mutate(id, (def, data) => {
-      const [stepId, itemId, ...extra] = key.split('@')
-      const found = findStep(def, stepId)
-      if (extra.length || !found || found.step.kind === 'guide') throw new InvalidError(`Can't skip "${key}"`)
-      if (found.loop) {
-        const order = findStep(def, found.loop.over)?.step
-        const listId = order?.kind === 'order' ? order.of : ''
-        if (!itemId || !(data.items[listId] ?? []).some((i) => i.id === itemId)) throw new InvalidError(`No Item "${itemId}"`)
-      } else if (itemId !== undefined) throw new InvalidError(`Step "${stepId}" is not in a Loop`)
+      checkStopKey(def, data, key, ['write', 'list', 'pick', 'order'])
       data.skipped[key] = true
       return data
     })
@@ -309,17 +303,47 @@ function keepVersion(record: ResponseRecord) {
   versions.push({ text: record.text, savedAt: record.updatedAt })
 }
 
-/** Throws unless the key names a Write step (inside a Loop: "stepId@itemId" with a known Item). */
-function checkResponseKey(def: ExerciseDefinition, data: ExerciseData, key: string) {
+const checkResponseKey = (def: ExerciseDefinition, data: ExerciseData, key: string) => checkStopKey(def, data, key, ['write'])
+
+/**
+ * Throws unless the key names a stop of one of the given kinds: a step id, or inside a Loop
+ * "stepId@itemId" with an Item the Loop runs over.
+ */
+function checkStopKey<K extends StepDefinition['kind']>(def: ExerciseDefinition, data: ExerciseData, key: string, kinds: K[]) {
   const [stepId, itemId, ...extra] = key.split('@')
   const found = findStep(def, stepId)
-  if (extra.length || !found || found.step.kind !== 'write') throw new InvalidError(`No Write step "${key}"`)
+  if (extra.length || !found || !(kinds as string[]).includes(found.step.kind)) throw new InvalidError(`No such step "${key}"`)
   if (found.loop) {
-    const order = findStep(def, found.loop.over)?.step
-    const listId = order?.kind === 'order' ? order.of : ''
-    if (!itemId || !(data.items[listId] ?? []).some((i) => i.id === itemId)) throw new InvalidError(`No Item "${itemId}" for step "${stepId}"`)
+    if (!itemId || !loopItems(def, data, found.loop).some((p) => p.item.id === itemId)) throw new InvalidError(`No Item "${itemId}" for step "${stepId}"`)
   } else if (itemId !== undefined) {
     throw new InvalidError(`Step "${stepId}" is not in a Loop`)
+  }
+  return found as { step: Extract<StepDefinition, { kind: K }>; loop?: LoopDefinition }
+}
+
+/** The ids a Pick step may hold: its Catalog, the Items of the steps it picks from, and what it already holds. */
+function pickableIds(def: ExerciseDefinition, data: ExerciseData, step: PickStepDefinition, key: string): string[] {
+  return [
+    ...(step.catalog ?? []).map((c) => c.id),
+    ...(step.from ?? []).flatMap((from) => itemsOfStep(def, data, from).map((p) => p.item.id)),
+    ...(data.items[key] ?? []).map((i) => i.id),
+  ]
+}
+
+/** Removes an Item that was deleted for good: its Responses, its place in orders and picks, and the Items that belong to it. */
+function purgeItem(data: ExerciseData, gone: string, keep: string) {
+  const suffix = `@${gone}`
+  for (const k of Object.keys(data.responses)) if (k.endsWith(suffix)) delete data.responses[k]
+  for (const k of Object.keys(data.skipped)) if (k.endsWith(suffix)) delete data.skipped[k]
+  for (const [k, ids] of Object.entries(data.order)) data.order[k] = ids.filter((x) => x !== gone)
+  for (const [k, list] of Object.entries(data.items)) {
+    if (k === keep) continue
+    if (k.endsWith(suffix)) {
+      delete data.items[k]
+      for (const child of list) purgeItem(data, child.id, keep)
+    } else if (list.some((i) => i.id === gone)) {
+      data.items[k] = list.filter((i) => i.id !== gone)
+    }
   }
 }
 

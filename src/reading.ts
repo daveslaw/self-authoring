@@ -1,4 +1,4 @@
-import { findStep, orderedItems } from '../shared/definition.ts'
+import { loopItems, loopSource, type Placed } from '../shared/definition.ts'
 import type { ExerciseData, ExerciseDefinition, Item, LoopDefinition, ResponseRecord, ResponseVersion } from '../shared/types.ts'
 import { flattenSteps } from '../shared/flatten.ts'
 
@@ -70,28 +70,31 @@ export function searchWriting(def: ExerciseDefinition, data: ExerciseData, query
 export interface LoopGroup {
   loop: LoopDefinition
   itemName: string
-  /** The list step the Items are made in, so you can edit them there. */
-  listStepId: string
+  /** The List or Pick step the Items come from, so you can change them there. */
+  sourceStepId: string
+  /** The Items the Loop runs over, in your chosen order, each with the Item it belongs to (an experience's epoch). */
+  placed: Placed[]
   items: Item[]
 }
 
-/** Each Loop with the Items it runs over, in your chosen order. */
+/** Each Loop with the Items it runs over. */
 export function loopGroups(def: ExerciseDefinition, data: ExerciseData): LoopGroup[] {
   const groups: LoopGroup[] = []
   for (const stage of def.stages) {
     for (const entry of stage.steps) {
       if (entry.kind !== 'loop') continue
-      const order = findStep(def, entry.over)?.step
-      const list = order?.kind === 'order' ? findStep(def, order.of)?.step : undefined
-      groups.push({
-        loop: entry,
-        itemName: list?.kind === 'list' ? list.itemName.singular : 'item',
-        listStepId: list?.id ?? '',
-        items: orderedItems(def, data, entry.over),
-      })
+      const source = loopSource(def, entry)
+      const placed = loopItems(def, data, entry)
+      groups.push({ loop: entry, itemName: source?.itemName ?? 'item', sourceStepId: source?.step.id ?? '', placed, items: placed.map((p) => p.item) })
     }
   }
   return groups
+}
+
+/** The first thing you wrote about an Item, in any Loop. */
+export function firstWrittenAbout(data: ExerciseData, itemId: string): string | undefined {
+  const key = Object.keys(data.responses).find((k) => k.endsWith(`@${itemId}`) && data.responses[k].text.trim() !== '')
+  return key ? data.responses[key].text : undefined
 }
 
 /** The first line you wrote, trimmed for a list. */

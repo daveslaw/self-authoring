@@ -7,10 +7,15 @@ import { useAutosave } from './useAutosave.ts'
 interface Props {
   exerciseId: string
   step: ListStepDefinition
+  /** The step id, or inside a Loop "stepId@itemId": where these Items are saved. */
+  stepKey: string
+  /** Inside a Loop: what these Items belong to, shown above the question. */
+  about?: string
   savedItems: Item[]
   onData: (data: ExerciseData) => void
 }
 
+const article = (word: string) => (/^[aeiou]/i.test(word) ? 'an' : 'a')
 const newItem = (): Item => ({ id: crypto.randomUUID(), title: '' })
 
 /** Start with the minimum number of empty rows, so you can see what is expected. */
@@ -21,14 +26,14 @@ function withBlankRows(items: Item[], min: number): Item[] {
 }
 
 /** A List step: you create several Items of your own, between a minimum and a maximum. */
-export function ListStep({ exerciseId, step, savedItems, onData }: Props) {
+export function ListStep({ exerciseId, step, stepKey, about, savedItems, onData }: Props) {
   const onDataRef = useRef(onData)
   onDataRef.current = onData
 
   const { value: items, change, status, flush } = useAutosave<Item[]>({
     initial: withBlankRows(savedItems, step.min),
-    save: async (v) => onDataRef.current(await saveItems(exerciseId, step.id, v)),
-    saveOnExit: (v) => saveItemsOnExit(exerciseId, step.id, v),
+    save: async (v) => onDataRef.current(await saveItems(exerciseId, stepKey, v)),
+    saveOnExit: (v) => saveItemsOnExit(exerciseId, stepKey, v),
   })
   const [focusId, setFocusId] = useState<string | null>(null)
   const focusRef = useRef<HTMLInputElement>(null)
@@ -61,6 +66,7 @@ export function ListStep({ exerciseId, step, savedItems, onData }: Props) {
   return (
     <section className="list">
       <header className="prompt">
+        {about && <p className="about">{about}</p>}
         <h1 className="question">{step.question}</h1>
         {step.hints && step.hints.length > 0 && <p className="hints">{step.hints.join(' ')}</p>}
       </header>
@@ -78,7 +84,7 @@ export function ListStep({ exerciseId, step, savedItems, onData }: Props) {
               value={item.title}
               onChange={(e) => edit(item.id, { title: e.target.value })}
               onBlur={flush}
-              placeholder={`A ${singular}, in a few words`}
+              placeholder={`${article(singular)} ${singular}, in a few words`}
               maxLength={200}
             />
             {step.withText && (
@@ -87,9 +93,9 @@ export function ListStep({ exerciseId, step, savedItems, onData }: Props) {
                 value={item.text ?? ''}
                 onChange={(e) => edit(item.id, { text: e.target.value })}
                 onBlur={flush}
-                placeholder="Say a little more (optional)"
+                placeholder={step.textLabel ?? 'Say a little more (optional)'}
                 aria-label={`About ${singular} ${n + 1}`}
-                rows={2}
+                rows={step.textLabel ? 4 : 2}
               />
             )}
             <button type="button" className="linklike small" onClick={() => remove(item)}>
@@ -102,7 +108,7 @@ export function ListStep({ exerciseId, step, savedItems, onData }: Props) {
       <div className="list-foot">
         {rows.length < step.max ? (
           <button type="button" className="btn" onClick={add}>
-            Add a {singular}
+            Add {article(singular)} {singular}
           </button>
         ) : (
           <span className="mute">That’s the most you can have ({step.max}).</span>

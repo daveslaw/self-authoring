@@ -1,4 +1,4 @@
-import { orderedItems } from './definition.ts'
+import { loopItems, loopSource } from './definition.ts'
 import type { ExerciseData, ExerciseDefinition, Item, StageDefinition, StepDefinition } from './types.ts'
 
 export interface FlatStep {
@@ -11,6 +11,8 @@ export interface FlatStep {
   key: string
   /** Set for Steps inside a Loop: the Item this stop is about. */
   item?: Item
+  /** For an Item made inside another Loop: the Item it belongs to (an experience's epoch). */
+  parent?: Item
   loop?: { position: number; count: number; itemName: string }
   /** 0-based position among all stops of the Exercise. */
   index: number
@@ -29,20 +31,16 @@ export function flattenSteps(def: ExerciseDefinition, data: ExerciseData): FlatS
         out.push({ step: entry, stage, key: entry.id, index: out.length, indexInStage: 0, stageSize: 0 })
         continue
       }
-      const orderStep = def.stages.flatMap((s) => s.steps).find((e) => e.id === entry.over)
-      const listStep =
-        orderStep?.kind === 'order'
-          ? def.stages.flatMap((s) => s.steps).find((e) => e.id === orderStep.of)
-          : undefined
-      const itemName = listStep?.kind === 'list' ? listStep.itemName.singular : 'item'
-      const items = orderedItems(def, data, entry.over)
-      items.forEach((item, position) => {
+      const itemName = loopSource(def, entry)?.itemName ?? 'item'
+      const items = loopItems(def, data, entry)
+      items.forEach(({ item, parent }, position) => {
         for (const step of entry.steps) {
           out.push({
             step,
             stage,
             key: `${step.id}@${item.id}`,
             item,
+            parent,
             loop: { position, count: items.length, itemName },
             index: out.length,
             indexInStage: 0,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { activeItems, orderedItems } from '../shared/definition.ts'
+import { activeItems, orderedItems, pickGroups } from '../shared/definition.ts'
 import type { ExerciseData, ExercisePayload, ExerciseSummary, ResponseRecord } from '../shared/types.ts'
 import { listExercises, loadExercise, markSeen, markSkipped } from './api.ts'
 import { flattenSteps, isDone, isSkipped, resumeKey, timeLeft, trailStops } from './engine.ts'
@@ -9,6 +9,7 @@ import { BackgroundPanel } from './BackgroundPanel.tsx'
 import { Home } from './Home.tsx'
 import { Drawer } from './Drawer.tsx'
 import { GuideStep } from './GuideStep.tsx'
+import { PickStep } from './PickStep.tsx'
 import { ListStep } from './ListStep.tsx'
 import { OrderStep } from './OrderStep.tsx'
 import { StepMap } from './StepMap.tsx'
@@ -182,6 +183,8 @@ function ExerciseScreen({ id, stepId, sub, go }: ExerciseProps) {
     go({ exerciseId: id, stepId: after })
   }
 
+  const itemLabel = at.loop ? `${cap(at.loop.itemName)} ${at.loop.position + 1} of ${at.loop.count}${at.parent ? ` · ${at.parent.title}` : ''}` : ''
+  const aboutText = at.item && at.loop ? `${itemLabel}: ${at.item.title}` : undefined
   const stops = trailStops(flat, data)
   const skipped = flat.filter((f) => isSkipped(f, data))
   const stage = at.stage
@@ -219,12 +222,30 @@ function ExerciseScreen({ id, stepId, sub, go }: ExerciseProps) {
               step={step}
               responseKey={at.key}
               initialText={data.responses[at.key]?.text ?? ''}
-              about={at.item && at.loop ? { label: `${cap(at.loop.itemName)} ${at.loop.position + 1} of ${at.loop.count}`, item: at.item } : undefined}
+              about={at.item && at.loop ? { label: itemLabel, item: at.item } : undefined}
               onSaved={onSaved}
             />
           )}
           {step.kind === 'list' && (
-            <ListStep key={at.key} exerciseId={id} step={step} savedItems={data.items[step.id] ?? []} onData={onData} />
+            <ListStep
+              key={at.key}
+              exerciseId={id}
+              step={step}
+              stepKey={at.key}
+              about={aboutText}
+              savedItems={data.items[at.key] ?? []}
+              onData={onData}
+            />
+          )}
+          {step.kind === 'pick' && (
+            <PickStep
+              key={at.key}
+              exerciseId={id}
+              step={step}
+              savedItems={data.items[step.id] ?? []}
+              groups={pickGroups(definition, data, step)}
+              onData={onData}
+            />
           )}
           {step.kind === 'order' && (
             <OrderStep
@@ -270,6 +291,7 @@ function ExerciseScreen({ id, stepId, sub, go }: ExerciseProps) {
                 {cap(at.loop.itemName)} {at.loop.position + 1} of {at.loop.count}
               </b>
               {at.item.title}
+              {at.parent && <span className="mute"> ({at.parent.title})</span>}
             </p>
           )}
           {suggested && (

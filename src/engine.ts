@@ -1,4 +1,4 @@
-import { activeItems, orderedItems } from '../shared/definition.ts'
+import { activeItems, loopItems, loopMinimum, loopSource } from '../shared/definition.ts'
 import { flattenSteps, type FlatStep } from '../shared/flatten.ts'
 import type { ExerciseData, ExerciseDefinition, StageDefinition } from '../shared/types.ts'
 
@@ -11,7 +11,8 @@ export function isDone(flat: FlatStep, data: ExerciseData): boolean {
     case 'write':
       return (data.responses[flat.key]?.text.trim().length ?? 0) > 0
     case 'list':
-      return activeItems(data, step.id).length >= step.min
+    case 'pick':
+      return activeItems(data, flat.key).length >= step.min
     case 'order':
       return data.order[step.id] !== undefined && activeItems(data, step.of).length > 0
     case 'guide':
@@ -83,16 +84,14 @@ export function timeLeft(def: ExerciseDefinition, data: ExerciseData): TimeLeft 
     minutes += f.step.suggestedMinutes ?? 0
   }
   let atLeast = false
-  const entries = def.stages.flatMap((s) => s.steps)
-  for (const entry of entries) {
-    if (entry.kind !== 'loop') continue
-    const order = entries.find((e) => e.id === entry.over)
-    const list = order?.kind === 'order' ? entries.find((e) => e.id === order.of) : undefined
-    if (list?.kind !== 'list') continue
-    const missing = Math.max(0, list.min - orderedItems(def, data, entry.over).length)
-    if (missing > 0) {
-      atLeast = true
-      minutes += missing * entry.steps.reduce((sum, st) => sum + (st.suggestedMinutes ?? 0), 0)
+  for (const stage of def.stages) {
+    for (const entry of stage.steps) {
+      if (entry.kind !== 'loop') continue
+      const missing = Math.max(0, loopMinimum(def, entry) - loopItems(def, data, entry).length)
+      if (missing > 0 && loopSource(def, entry)) {
+        atLeast = true
+        minutes += missing * entry.steps.reduce((sum, st) => sum + (st.suggestedMinutes ?? 0), 0)
+      }
     }
   }
   return { minutes, atLeast }

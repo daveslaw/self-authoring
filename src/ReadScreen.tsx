@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import type { ExerciseData, ExerciseDefinition, ResponseRecord } from '../shared/types.ts'
+import type { ExerciseData, ExerciseDefinition, ResponseRecord, StorySummaryView } from '../shared/types.ts'
+import { activeItems, itemsOfStep } from '../shared/definition.ts'
 import { exportUrl } from './api.ts'
 import { flattenSteps } from './engine.ts'
-import { firstLine, loopGroups, searchWriting, sourceLabel, writtenEntries } from './reading.ts'
+import { firstLine, firstWrittenAbout, loopGroups, searchWriting, sourceLabel, writtenEntries } from './reading.ts'
 import { ResponseBlock } from './ResponseBlock.tsx'
 import { Revisit } from './Revisit.tsx'
 
@@ -61,10 +62,21 @@ function Summary({ exerciseId, definition, data, onSaved, stop, item }: PageProp
   const groups = loopGroups(definition, data)
   const covered = new Set(
     groups.flatMap((g) => {
-      const order = definition.stages.flatMap((s) => s.steps).find((e) => e.id === g.loop.over)
-      return order?.kind === 'order' ? [order.of, order.id] : []
+      const over = definition.stages.flatMap((st) => st.steps).find((e) => e.id === g.loop.over)
+      return [g.sourceStepId, over?.id ?? '']
     }),
   )
+  const story = definition.summaryView
+  const inStory = story ? new Set(groups.filter((g) => g.loop.over === story.parents || g.sourceStepId === story.children || g.sourceStepId === story.marked || g.loop.steps.some((st) => st.id === story.children)).map((g) => g.loop.id)) : new Set<string>()
+
+  /** A Stage with nothing left to show (the story view or a Loop's Items cover it) gets no heading. */
+  const hasContent = (stage: ExerciseDefinition['stages'][number]) =>
+    stage.steps.some(
+      (e) =>
+        e.kind === 'write' ||
+        (e.kind === 'loop' && !inStory.has(e.id)) ||
+        ((e.kind === 'list' || e.kind === 'pick') && !covered.has(e.id) && e.id !== story?.parents && e.id !== story?.marked),
+    )
 
   const copyAll = async () => {
     try {
@@ -124,34 +136,43 @@ function Summary({ exerciseId, definition, data, onSaved, stop, item }: PageProp
       ) : (
         <>
           <Revisit entries={entries.map((e) => ({ ...e, href: e.item ? item(e.item.id) : stop(e.key) }))} />
-          {definition.stages.map((stage) => (
+          {story && (
+            <section className="read-stage">
+              <h2>Your story</h2>
+              <Story view={story} data={data} definition={definition} item={item} />
+            </section>
+          )}
+          {definition.stages.filter(hasContent).map((stage) => (
             <section key={stage.id} className="read-stage">
               <h2>{stage.title}</h2>
               {stage.steps.map((entry) => {
                 if (entry.kind === 'loop') {
+                  if (inStory.has(entry.id)) return null
                   const g = groups.find((x) => x.loop === entry)
-                  return g ? (
+                  if (!g) return null
+                  const writes = entry.steps.filter((st) => st.kind === 'write')
+                  return (
                     <ol key={entry.id} className="item-rows">
                       {g.items.map((it) => {
-                        const keys = entry.steps.map((s) => `${s.id}@${it.id}`)
+                        const keys = writes.map((st) => `${st.id}@${it.id}`)
                         const writtenCount = keys.filter((k) => (data.responses[k]?.text.trim() ?? '') !== '').length
                         const first = keys.map((k) => data.responses[k]?.text ?? '').find((t) => t.trim() !== '')
                         return (
                           <li key={it.id}>
                             <a href={item(it.id)} className="item-row">
                               <b>{it.title}</b>
-                              <span className={first ? '' : 'mute'}>
-                                {first ? firstLine(first) : 'Not started'}
-                              </span>
-                              <small>
-                                {writtenCount} of {keys.length} written
-                              </small>
+                              <span className={first ? '' : 'mute'}>{first ? firstLine(first) : writes.length ? 'Not started' : ' '}</span>
+                              {writes.length > 0 && (
+                                <small>
+                                  {writtenCount} of {keys.length} written
+                                </small>
+                              )}
                             </a>
                           </li>
                         )
                       })}
                     </ol>
-                  ) : null
+                  )
                 }
                 if (entry.kind === 'write') {
                   return (
@@ -167,8 +188,8 @@ function Summary({ exerciseId, definition, data, onSaved, stop, item }: PageProp
                     />
                   )
                 }
-                if (entry.kind === 'list' && !covered.has(entry.id)) {
-                  const items = (data.items[entry.id] ?? []).filter((i) => !i.setAside && i.title.trim() !== '')
+                if ((entry.kind === 'list' || entry.kind === 'pick') && !covered.has(entry.id)) {
+                  const items = activeItems(data, entry.id)
                   return (
                     <section key={entry.id} className="rb">
                       <h3 className="rb-title">{entry.title}</h3>
@@ -225,7 +246,7 @@ function ItemPage({
   const at = home.items.findIndex((i) => i.id === itemId)
   const prev = home.items[at - 1]
   const next = home.items[at + 1]
-  const flat = flattenSteps(definition, data)
+  const parent = home.placed[at]?.parent
   const nameOf = cap(home.itemName)
 
   return (
@@ -233,16 +254,39 @@ function ItemPage({
       <header className="item-head">
         <p className="about">
           {nameOf} {at + 1} of {home.items.length}
+          {parent ? ` · ${parent.title}` : ''}
         </p>
         <h1 className="question">{it.title}</h1>
         {it.text && <p className="item-text">{it.text}</p>}
         <p className="mute small">
-          <a href={stop(home.listStepId)}>Change this {home.itemName} in the list</a>
+          <a href={stop(parent ? `${home.sourceStepId}@${parent.id}` : home.sourceStepId)}>Change this {home.itemName} in the list</a>
         </p>
       </header>
       {groups.map((g) =>
         g.loop.steps.map((s) => {
           const key = `${s.id}@${it.id}`
+          if (s.kind === 'list') {
+            const kids = activeItems(data, key)
+            return (
+              <section key={key} className="rb">
+                <h3 className="rb-title">{s.title}</h3>
+                {kids.length === 0 ? (
+                  <p className="rb-empty">
+                    Nothing here yet. <a href={stop(key)}>Continue here</a>
+                  </p>
+                ) : (
+                  <ul className="kids">
+                    {kids.map((k) => (
+                      <li key={k.id}>
+                        <a href={item(k.id)}>{k.title}</a>
+                        {k.text && <span className="mute"> · {firstLine(k.text, 120)}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )
+          }
           return (
             <ResponseBlock
               key={key}
@@ -251,7 +295,7 @@ function ItemPage({
               title={s.title}
               question={s.question}
               record={data.responses[key]}
-              writeHref={stop(flat.find((f) => f.key === key)?.key ?? key)}
+              writeHref={stop(key)}
               onSaved={onSaved}
             />
           )
@@ -262,5 +306,55 @@ function ItemPage({
         {next ? <a className="btn" href={item(next.id)}>{next.title} →</a> : <span />}
       </nav>
     </>
+  )
+}
+
+/** The story view: each parent Item (an epoch) is a chapter along a spine, its child Items (experiences) beneath it. */
+function Story({
+  view,
+  data,
+  definition,
+  item,
+}: {
+  view: StorySummaryView
+  data: ExerciseData
+  definition: ExerciseDefinition
+  item: (id: string) => string
+}) {
+  const parents = itemsOfStep(definition, data, view.parents)
+  const marked = new Set(view.marked ? activeItems(data, view.marked).map((i) => i.id) : [])
+  if (parents.length === 0) return <p className="rb-empty">Your story will appear here once you have divided your life into epochs.</p>
+  return (
+    <ol className="spine" aria-label="Your story">
+      {parents.map(({ item: epoch }) => {
+        const kids = activeItems(data, `${view.children}@${epoch.id}`)
+        return (
+          <li key={epoch.id} className="chapter">
+            <h3>
+              <a href={item(epoch.id)}>{epoch.title}</a>
+            </h3>
+            {epoch.text && <p className="chapter-text">{epoch.text}</p>}
+            {kids.length === 0 ? (
+              <p className="mute small">No experiences yet.</p>
+            ) : (
+              <ul className="beats">
+                {kids.map((k) => {
+                  const first = firstWrittenAbout(data, k.id)
+                  return (
+                    <li key={k.id} className={marked.has(k.id) ? 'critical' : ''}>
+                      <a href={item(k.id)}>
+                        <b>{k.title}</b>
+                        {marked.has(k.id) && <em className="flag">critical</em>}
+                        <span className={first || k.text ? '' : 'mute'}>{k.text ? firstLine(k.text, 100) : first ? firstLine(first, 100) : 'Not written about yet'}</span>
+                      </a>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </li>
+        )
+      })}
+    </ol>
   )
 }
